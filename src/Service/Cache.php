@@ -21,6 +21,7 @@ declare(strict_types=1);
 namespace Xoops\Helpers\Service;
 
 use Xoops\Helpers\Contracts\CacheInterface;
+use Xoops\Helpers\Contracts\CacheLookupInterface;
 use Xoops\Helpers\Provider\XoopsCacheAdapter;
 
 /**
@@ -88,16 +89,15 @@ final class Cache
      */
     public static function remember(string $key, int $ttl, callable $callback): mixed
     {
-        // Single backend lookup — avoid has()+get() double read
-        $value = self::get($key);
-
-        if ($value !== null) {
-            return $value;
+        $adapter = self::adapter();
+        if ($adapter instanceof CacheLookupInterface) {
+            ['found' => $found, 'value' => $value] = $adapter->lookup($key);
+        } else {
+            $value = $adapter->get($key);
+            $found = $value !== null || $adapter->has($key);
         }
-
-        // Distinguish stored-null from miss only when needed
-        if (self::has($key)) {
-            return null;
+        if ($found) {
+            return $value;
         }
 
         $value = $callback();

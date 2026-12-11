@@ -6,6 +6,29 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+### Added
+
+- **Cache lookup in one read** — `Contracts\CacheLookupInterface::lookup()` returns
+  `['found' => bool, 'value' => mixed]`, so a stored `null` or `false` is told apart from a
+  miss with a single backend read. `Provider\ArrayCache` and `Provider\XoopsCacheAdapter`
+  implement it, and `Service\Cache::remember()` uses it when the configured adapter does.
+  Adapters that implement only `CacheInterface` work as before. `XoopsCacheAdapter` thus
+  gains a public `lookup(string $key): array` method, which matters to subclasses: one that
+  already declares an incompatible `lookup()` no longer loads. A subclass answers through
+  its own `get()` and `has()`: with the inherited `has()` it cannot tell a stored `null`
+  from a miss, while one that overrides `has()` can, through that method.
+
+### Changed
+
+- **`Provider\ArrayCache` and `Provider\XoopsCacheAdapter`** — `many()` returns a stored
+  `null` instead of the default, and `XoopsCacheAdapter::has()` reports it as present
+  (`ArrayCache::has()` already did). `set()` with a negative TTL deletes the entry, and a
+  deadline past `PHP_INT_MAX` is capped. In `ArrayCache` and on the adapter's file fallback
+  an entry expires at its deadline second; the native XOOPS cache and APCu keep their own
+  expiry, and the native file engine still returns an entry during that second. On the file
+  fallback, `set()` returns `false` when the cache directory cannot be created, a read
+  leaves an expired entry on disk, and an entry without a valid expiry time is a miss.
+
 ### Fixed
 
 - **`Utility\Number::currency()`** keeps the currency when `intl` is not loaded or the

@@ -42,7 +42,7 @@ interface CacheInterface
      *
      * @param string $key   Cache key
      * @param mixed  $value Value to cache
-     * @param int    $ttl   Time to live in seconds (0 = forever)
+     * @param int    $ttl   Time to live in seconds (0 uses the native XOOPS engine default or no expiry on other built-in backends; negative invalidates)
      */
     public function set(string $key, mixed $value, int $ttl = 3600): bool;
 

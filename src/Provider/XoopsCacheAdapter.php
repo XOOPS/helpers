@@ -20,7 +20,8 @@ declare(strict_types=1);
 
 namespace Xoops\Helpers\Provider;
 
-use Xoops\Helpers\Contracts\CacheInterface;
+use Xoops\Helpers\Contracts\CacheLookupInterface;
+use Xoops\Helpers\Utility\Filesystem;
 
 /**
  * Multi-tier cache adapter with automatic fallback.
@@ -37,7 +38,7 @@ use Xoops\Helpers\Contracts\CacheInterface;
  * back as __PHP_Incomplete_Class, because cached data is unserialized without
  * classes; only the APCu backend returns objects intact.
  */
-class XoopsCacheAdapter implements CacheInterface
+class XoopsCacheAdapter implements CacheLookupInterface
 {
     /** Starts every native-cache entry this adapter writes; base64(serialize($value)) follows. */
     private const NATIVE_TAG = 'xmf1:';
@@ -48,16 +49,45 @@ class XoopsCacheAdapter implements CacheInterface
 
     public function get(string $key): mixed
     {
+        return $this->readEntry($key)['value'];
+    }
+
+    /**
+     * Single-lookup fetch returning ['found' => bool, 'value' => mixed] so Service\Cache::remember()
+     * and many() can distinguish stored null/false from a miss in one read.
+     *
+     * @return array{found: bool, value: mixed}
+     */
+    public function lookup(string $key): array
+    {
+        // Existing subclasses can supply their own store through get() and has().
+        if (static::class !== self::class) {
+            $value = $this->get($key);
+
+            return ['found' => $value !== null || $this->has($key), 'value' => $value];
+        }
+
+        return $this->readEntry($key);
+    }
+
+    /**
+     * @return array{found: bool, value: mixed}
+     */
+    private function readEntry(string $key): array
+    {
         $prefixed = $this->prefix . $key;
 
         if (class_exists('XoopsCache', false)) {
-            return $this->decodeNative(\XoopsCache::read($prefixed));
+            $raw = \XoopsCache::read($prefixed);
+
+            return $this->decodeNative($raw);
         }
 
         if ($this->apcuAvailable()) {
+            $success = false;
             $value = apcu_fetch($prefixed, $success);
 
-            return $success ? $value : null;
+            return ['found' => $success, 'value' => $success ? $value : null];
         }
 
         return $this->fileGet($prefixed);
@@ -65,10 +95,16 @@ class XoopsCacheAdapter implements CacheInterface
 
     public function set(string $key, mixed $value, int $ttl = 3600): bool
     {
+        if ($ttl < 0) {
+            return $this->forget($key);
+        }
+
         $prefixed = $this->prefix . $key;
 
         if (class_exists('XoopsCache', false)) {
-            return \XoopsCache::write($prefixed, self::NATIVE_TAG . base64_encode(serialize($value)), $ttl);
+            $payload = self::NATIVE_TAG . base64_encode(serialize($value));
+
+            return \XoopsCache::write($prefixed, $payload, $ttl);
         }
 
         if ($this->apcuAvailable()) {
@@ -116,17 +152,19 @@ class XoopsCacheAdapter implements CacheInterface
      * array, turning each scalar into a string, so the value travels as one
      * base64 string, which every engine returns unchanged. Anything else (another
      * writer's entry, the array shape of 1.1.1 and earlier, damaged data) is a miss.
+     *
+     * @return array{found: bool, value: mixed}
      */
-    private function decodeNative(mixed $payload): mixed
+    private function decodeNative(mixed $payload): array
     {
         if (!is_string($payload) || !str_starts_with($payload, self::NATIVE_TAG)) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
         $serialized = base64_decode(substr($payload, strlen(self::NATIVE_TAG)), true);
 
         if ($serialized === false) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
         // Same rule as the file fallback: cached data never instantiates objects. A
@@ -147,15 +185,15 @@ class XoopsCacheAdapter implements CacheInterface
         }
 
         if ($damaged || ($value === false && $serialized !== serialize(false))) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
-        return $value;
+        return ['found' => true, 'value' => $value];
     }
 
     public function has(string $key): bool
     {
-        return $this->get($key) !== null;
+        return static::class === self::class ? $this->readEntry($key)['found'] : $this->get($key) !== null;
     }
 
     public function many(array $keys, mixed $default = null): array
@@ -163,8 +201,8 @@ class XoopsCacheAdapter implements CacheInterface
         $result = [];
 
         foreach ($keys as $key) {
-            $value = $this->get($key);
-            $result[$key] = $value ?? $default;
+            ['found' => $found, 'value' => $value] = $this->lookup($key);
+            $result[$key] = $found ? $value : $default;
         }
 
         return $result;
@@ -185,40 +223,50 @@ class XoopsCacheAdapter implements CacheInterface
 
     // ── File cache backend ─────────────────────────────────
 
-    private function fileGet(string $key): mixed
+    /**
+     * @return array{found: bool, value: mixed}
+     */
+    private function fileGet(string $key): array
     {
         $dir = $this->cacheDir();
 
         if ($dir === null) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
         $file = $this->cacheFilePath($dir, $key);
 
         if (!file_exists($file)) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
         $content = @file_get_contents($file);
 
         if ($content === false) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
         // File backend only supports scalar/array payloads — disallow object instantiation
         $data = @unserialize($content, ['allowed_classes' => false]);
 
         if (!is_array($data) || !array_key_exists('value', $data)) {
-            return null;
+            return ['found' => false, 'value' => null];
         }
 
-        if ($data['expires'] !== 0 && $data['expires'] < time()) {
-            @unlink($file);
+        // Old writers could overflow an integer deadline to a float.
+        $expires = $data['expires'] ?? null;
 
-            return null;
+        if (!is_int($expires) && !(is_float($expires) && is_finite($expires))) {
+            return ['found' => false, 'value' => null];
         }
 
-        return $data['value'];
+        if ($expires !== 0 && $expires <= time()) {
+            // Do not unlink on read: a concurrent writer may already be renaming a fresh
+            // entry into place; set()/forget()/flush() replace stale entries atomically.
+            return ['found' => false, 'value' => null];
+        }
+
+        return ['found' => true, 'value' => $data['value']];
     }
 
     private function fileSet(string $key, mixed $value, int $ttl): bool
@@ -229,13 +277,14 @@ class XoopsCacheAdapter implements CacheInterface
             return false;
         }
 
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0755, true);
+        if (!Filesystem::mkdir($dir, 0755, true)) {
+            return false;
         }
 
+        $now = time();
         $payload = serialize([
             'value' => $value,
-            'expires' => $ttl > 0 ? time() + $ttl : 0,
+            'expires' => $ttl > 0 ? $now + min($ttl, PHP_INT_MAX - $now) : 0,
         ]);
 
         // Write a freshly, exclusively created file and rename it over the entry:
