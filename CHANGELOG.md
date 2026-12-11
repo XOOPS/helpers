@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning where practical.
 
+## [Unreleased]
+
+### Fixed
+
+- **`Utility\Number::currency()`** keeps the currency when `intl` is not loaded or the
+  formatter fails: `currency(12.5, 'EUR')` gives `EUR 12.50` instead of `12.50`. A code that
+  is not three letters is left out of the result.
+
 ## [1.1.4] — 2026-11-21
 
 ### Fixed

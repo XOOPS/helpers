@@ -140,6 +140,7 @@ final class Number
      * @param int|float $amount       Amount to format
      * @param string    $currencyCode ISO 4217 currency code (e.g. "USD")
      * @param string    $locale       ICU locale
+     * @return string Localized currency, or the ISO code and a two-decimal amount on fallback.
      */
     public static function currency(int|float $amount, string $currencyCode = 'USD', string $locale = 'en_US'): string
     {
@@ -147,10 +148,13 @@ final class Number
             $formatter = new NumberFormatter($locale, NumberFormatter::CURRENCY);
             $result = $formatter->formatCurrency($amount, $currencyCode);
 
-            return $result !== false ? $result : number_format($amount, 2);
+            if ($result !== false) {
+                return $result;
+            }
         }
 
-        return number_format($amount, 2);
+        $prefix = preg_match('/^[A-Za-z]{3}\z/', $currencyCode) ? strtoupper($currencyCode) . ' ' : '';
+        return $prefix . number_format($amount, 2);
     }
 
     /**
