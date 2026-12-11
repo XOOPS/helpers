@@ -11,6 +11,10 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - **`Utility\Number::currency()`** keeps the currency when `intl` is not loaded or the
   formatter fails: `currency(12.5, 'EUR')` gives `EUR 12.50` instead of `12.50`. A code that
   is not three letters is left out of the result.
+- **`Integration\XoopsCollection::toArray()`** keeps the keys, scalar values and `null`
+  entries of a collection. It turned each scalar into a one-element array and `null` into
+  `[]`. Objects are exported as before, and an object's export method may now return
+  something other than an array, which is kept (it raised a `TypeError`).
 
 ## [1.1.4] — 2026-11-21
 

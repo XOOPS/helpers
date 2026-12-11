@@ -86,13 +86,13 @@ final class XoopsCollection extends Collection
     }
 
     /**
-     * Convert all XOOPS objects to arrays.
+     * Export objects as arrays while preserving projected scalar values, nulls and keys.
      *
-     * @return array<int, array<string, mixed>>
+     * @return array<array-key, mixed>
      */
     public function toArray(): array
     {
-        return array_map(static function (mixed $item): array {
+        return array_map(static function (mixed $item): mixed {
             if (is_object($item) && method_exists($item, 'getValues')) {
                 return $item->getValues();
             }
@@ -101,11 +101,7 @@ final class XoopsCollection extends Collection
                 return $item->toArray();
             }
 
-            if (is_array($item)) {
-                return $item;
-            }
-
-            return (array) $item;
+            return is_object($item) ? (array) $item : $item;
         }, $this->all());
     }
 
