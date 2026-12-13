@@ -17,6 +17,59 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   already declares an incompatible `lookup()` no longer loads. A subclass answers through
   its own `get()` and `has()`: with the inherited `has()` it cannot tell a stored `null`
   from a miss, while one that overrides `has()` can, through that method.
+- **`Utility\Filesystem::copyDirectory()` options** — an optional third argument: `links`
+  (`'copy'`, the default, or `'fail'`: a link or junction in the source fails the call
+  before anything is written, and each file is written with `putAtomic()`), `skip` (a
+  callback that leaves entries out), `fileMode`, `dirMode` and `onFile` (a callback after
+  each written file). An unknown key, or a `null` `links` or `dirMode`, throws
+  `InvalidArgumentException`. With `'fail'` a link in a folder that the source path names
+  is refused too, also after a `..`. On POSIX (Windows ignores the mode), a created
+  directory gets `dirMode` less the umask and, where `umask()` is available, less the umask
+  in force when the copy began too, so a callback that loosens the umask widens none.
+  Where `umask()` is available, a `dirMode` that so withholds owner write or search
+  (`0555`, or any mode under a umask of `0200`) is set once that directory's entries are
+  copied; a directory whose mode cannot be set fails the copy. A directory another process
+  creates meanwhile keeps its own mode, and so does one put in place of a created directory
+  during the copy (which then fails). A created directory keeps a setgid bit inherited from
+  its parent. An `onFile` callback that moves away the folder the file went into, or one
+  around it, fails the copy before the next entry is written; a folder put in its place is
+  told by device and inode, or by being a link. On Windows, a directory link whose target
+  is inside the source is refused also when `skip` leaves that folder out.
+- **`Utility\Filesystem::moveDirectory()` options** — an optional third argument with
+  `fileMode` and `dirMode`. A move always refuses links, whatever `links` says; `skip` and
+  `onFile` throw `InvalidArgumentException`.
+- **`Utility\Filesystem::putAtomic()`** replaces a file with a string or the rest of a
+  readable stream: the content is staged beside the destination (on POSIX in a new
+  owner-only folder, so no other user can open it before it is published) and renamed into place, and
+  an existing regular file's permission bits (`mode & 0777`) are kept. Its folder path is
+  followed one name at a time: a `..` returns to the folder before it, a link in any folder
+  the path names is refused, a file on the way is no folder, and a Windows share or drive
+  that cannot be found gives `false`. The file is renamed to that folder's absolute path, so
+  a working-directory change while a stream is read does not move it. A failed file
+  operation gives `false`, not a warning; a warning from the caller's stream still reaches
+  the caller's error handler. A stream is read until it reports its end, so a transfer that a
+  closed or reset connection cut short can be published with only the bytes that arrived:
+  check the length or a hash of network input.
+- **`Utility\Filesystem::replace()`** renames a file over another, and returns `false` when
+  `stat()` reports the source and the destination folder on different devices, where PHP's
+  `rename()` would copy and delete. Known limits: two bind mounts of one filesystem report
+  the same device, so `rename()` can still copy and delete between them, and a source that
+  is a symlink is checked through its target while `rename()` moves the link itself. Pass a
+  regular file.
+- **`Utility\Filesystem::isWithin()`, `resolveFileWithin()` and `resolveDirWithin()`** check
+  that a path is the root or below it, and resolve an existing file (optionally limited to a
+  list of extensions) or directory there (`resolveDirWithin($root, '')` gives the root).
+  `..` segments, NUL bytes, stream wrappers and links that lead outside the root are refused,
+  and so is a root that cannot be resolved (outside an `open_basedir` limit), without a
+  warning, and a path that goes on below an existing file. Names are compared as
+  `realpath()` spells them, case included, so a case-variant sibling in a case-sensitive
+  Windows folder is outside; `zip()` and `unzip()` now compare the same way.
+- **`Utility\Filesystem::directorySize()`** sums the sizes of the regular files below a
+  directory. It returns `false` for a directory that is itself a link, also when a trailing
+  `.` follows the link, for a path with a `..` segment in which any folder is a link, for a
+  file whose size cannot be read, and for an entry whose metadata cannot be read. An
+  `open_basedir` root, whose parent cannot be read, is measured when named by its canonical
+  path.
 
 ### Changed
 
@@ -28,6 +81,32 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   expiry, and the native file engine still returns an entry during that second. On the file
   fallback, `set()` returns `false` when the cache directory cannot be created, a read
   leaves an expired entry on disk, and an entry without a valid expiry time is a miss.
+- **`Utility\Filesystem::readJson()`** returns `[]` for `{}` and decodes objects with numeric
+  keys. A top-level list or scalar still gives `null`. It reads only a path that `is_file()`
+  reports as a readable regular file: a stream path without file metadata, such as `php://`
+  or `http://`, now gives `null`, also under an error handler that throws, while a
+  `file://` path to a regular file is still read.
+- **`Utility\Filesystem::putJson()`** writes through `putAtomic()`, so a reader never sees a
+  half-written file. It refuses a stream-wrapper path and a path whose folders run through a
+  link (an ordinary `..` works, as in 1.1.4), and it replaces the name instead of writing
+  through it: a symlink at the destination
+  becomes a file, and other hard links to the old file keep the old content. The process
+  must now be able to create entries in the file's folder: where it can write only the
+  existing file, `putJson()` returns `false` and the file is unchanged.
+- **`Utility\Filesystem::copyDirectory()`** also refuses a destination that is an ancestor of
+  the source (`false`, nothing written).
+- **`Utility\Filesystem::moveDirectory()`** refuses overlapping source and destination trees,
+  and a source path with a `..` segment, even one that leads to an ordinary folder. Its copy
+  replaces an existing destination file by rename, so other hard links to that file keep the
+  old content.
+- **`Utility\Filesystem::secureDir()`** fails when a link holds the guard's name, and writes a
+  new guard in full before it appears under its name (on POSIX, in a folder whose name ends
+  in `\`, not its namesake without it). An existing guard file is kept, as before. Where the filesystem has no hard links, a guard that another process writes at the
+  same moment can be replaced.
+- **`Utility\Filesystem::mkdir()`** returns `true` when another process created the directory
+  first. Its warning is silenced with `@` only: an error handler that ignores `@` still
+  receives it and may throw, as in 1.1.4, and so may `secureDir()`, which creates its folder
+  the same way.
 
 ### Fixed
 
@@ -38,6 +117,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   entries of a collection. It turned each scalar into a one-element array and `null` into
   `[]`. Objects are exported as before, and an object's export method may now return
   something other than an array, which is kept (it raised a `TypeError`).
+- **`Utility\Filesystem::moveDirectory()`** refuses a source path that runs through a link or
+  junction and a source tree that holds a link to a file, and checks the whole source before
+  it copies anything.
 
 ## [1.1.4] — 2026-11-21
 
