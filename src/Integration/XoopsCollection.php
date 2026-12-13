@@ -44,15 +44,13 @@ final class XoopsCollection extends Collection
      * @param \CriteriaElement|null  $criteria Optional filter criteria
      * @return self
      */
-    public static function fromHandler(object $handler, ?object $criteria = null): self
+    public static function fromHandler(object $handler, ?object $criteria = null, bool $idAsKey = false): self
     {
-        $objects = [];
-
-        if (method_exists($handler, 'getObjects')) {
-            $objects = $handler->getObjects($criteria) ?: [];
+        if (!is_callable([$handler, 'getObjects'])) {
+            throw new \InvalidArgumentException('The object handler must provide getObjects().');
         }
 
-        return new self($objects);
+        return new self($handler->getObjects($criteria, $idAsKey) ?: []);
     }
 
     /**

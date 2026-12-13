@@ -113,6 +113,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - **`Utility\Pagination`** — pagination arithmetic without output: page count, current page,
   offset, row range, previous and next, and a band of page numbers (`pages()`), from a page
   number or from an offset (`Pagination::fromOffset()`).
+- **`Integration\XoopsCollection::fromHandler()`** takes `$idAsKey` to key the collection by
+  object id.
 
 ### Changed
 
@@ -157,6 +159,11 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - **`Utility\Str::random()`** draws every character evenly from letters and digits. The
   characters `A` and `z` were twice as likely as the others. A negative length gives `''`;
   it could give up to three characters.
+- **`Integration\XoopsCollection::fromHandler()`** throws `InvalidArgumentException` for a
+  handler without `getObjects()`. It returned an empty collection. It always passes
+  `$idAsKey` (default `false`) to `getObjects()` as the second argument, which overrides a
+  handler's own default for that parameter, and accepts a handler whose `getObjects()` is
+  reached through `__call()`.
 
 ### Fixed
 
