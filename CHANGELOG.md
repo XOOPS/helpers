@@ -73,6 +73,21 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - **`Utility\HtmlBuilder::escape()`** takes `$html5` (default `false`) for the HTML5 entity
   table, so `'` becomes `&apos;`. **`HtmlBuilder::escapeOnce()`** escapes without encoding
   existing entities a second time.
+- **`Utility\Str::limitBytes()`** cuts to a byte length that includes the ending, never inside
+  a UTF-8 sequence. **`Str::limitHtml()`** and **`Str::limitHtmlWords()`** truncate HTML to a
+  number of visible characters or words and keep the tags balanced. Comments and
+  declarations such as a doctype count for nothing (one never closed runs to the end, as in
+  HTML), a character reference counts as the text an HTML parser reads (`&#128;` is one
+  euro sign; one standing for whitespace, `&#13;` too, separates words), every HTML block
+  element ends a word, and invalid UTF-8 is replaced first.
+  **`Str::escapeCsvCell()`** neutralizes a spreadsheet formula: it puts `'` before a cell
+  that starts with a tab, CR or LF, or whose first character after any leading ASCII
+  whitespace is `=`, `+`, `-` or `@`. A negative number such as `-1.5` is left as it is.
+  **`Str::isHttpUrl()`** accepts only `http` and `https` URLs.
+- **`Utility\Str::isUrl()`** takes an optional list of allowed schemes, **`Str::isIp()`**
+  optional `FILTER_FLAG_*` flags (for example `FILTER_FLAG_NO_PRIV_RANGE`), and
+  **`Str::mask()`** an optional `$maskLength` for a fixed-length mask that also covers an
+  index at or past the end. Calls without the new arguments behave as before.
 
 ### Changed
 
@@ -113,6 +128,10 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - **`Utility\HtmlBuilder::attributes()`** skips entries with an integer key, and an attribute
   name with a trailing newline is no longer accepted. **`HtmlBuilder::tag()`** uses the same
   name check: a tag name with a trailing newline now gives a `div`.
+- **`Utility\Str::isHexColor()`** no longer accepts a trailing newline.
+- **`Utility\Str::random()`** draws every character evenly from letters and digits. The
+  characters `A` and `z` were twice as likely as the others. A negative length gives `''`;
+  it could give up to three characters.
 
 ### Fixed
 
