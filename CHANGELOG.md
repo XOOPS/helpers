@@ -110,6 +110,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   against `XOOPS_URL`'s folder: with `XOOPS_URL` `https://example.org/shop`, `/news` is
   accepted, while `https://example.org/news` gives the fallback. **`Url::share()`** builds
   the share link of a social network, or a `mailto:` link, for an HTTP(S) URL.
+- **`Utility\Pagination`** — pagination arithmetic without output: page count, current page,
+  offset, row range, previous and next, and a band of page numbers (`pages()`), from a page
+  number or from an offset (`Pagination::fromOffset()`).
 
 ### Changed
 
