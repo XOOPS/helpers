@@ -70,6 +70,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   file whose size cannot be read, and for an entry whose metadata cannot be read. An
   `open_basedir` root, whose parent cannot be read, is measured when named by its canonical
   path.
+- **`Utility\HtmlBuilder::escape()`** takes `$html5` (default `false`) for the HTML5 entity
+  table, so `'` becomes `&apos;`. **`HtmlBuilder::escapeOnce()`** escapes without encoding
+  existing entities a second time.
 
 ### Changed
 
@@ -107,6 +110,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   first. Its warning is silenced with `@` only: an error handler that ignores `@` still
   receives it and may throw, as in 1.1.4, and so may `secureDir()`, which creates its folder
   the same way.
+- **`Utility\HtmlBuilder::attributes()`** skips entries with an integer key, and an attribute
+  name with a trailing newline is no longer accepted. **`HtmlBuilder::tag()`** uses the same
+  name check: a tag name with a trailing newline now gives a `div`.
 
 ### Fixed
 
