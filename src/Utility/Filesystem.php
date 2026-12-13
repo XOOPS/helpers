@@ -505,7 +505,7 @@ final class Filesystem
      * Options (an unknown key throws InvalidArgumentException, so a typing error never
      * silently selects a default):
      *  - links:    'copy' (default, as above) or 'fail': any link or junction in the source,
-     *              or in a folder named by the source path (a ".." returns to
+     *              or in a folder named by the source or destination path (a ".." returns to
      *              the folder before it), fails the whole call, and each file is opened only
      *              when lstat() and fstat() agree it is the regular file named, then written
      *              with putAtomic(), which replaces a destination file (a hard link too)
@@ -541,16 +541,16 @@ final class Filesystem
             return false;
         }
 
-        $refuseLinks = $options['links'] === 'fail';
-        // With links 'fail' the walk that checks every folder the source names for a link is
-        // the walk that resolves it, so a ".." cannot lead the copy through a link it never saw.
-        if ($refuseLinks) {
+        // With links 'fail' the walk that checks every named folder for a link is the walk
+        // that resolves the path, so a ".." cannot lead the copy through a link it never saw.
+        if ($options['links'] === 'fail') {
             $walked = self::unlinkedPath($source);
             $realSource = $walked === null ? false : realpath($walked);
+            $realDest = self::unlinkedPath($destination);
         } else {
             $realSource = realpath($source);
+            $realDest = self::resolvePath($destination);
         }
-        $realDest = self::resolvePath($destination);
 
         if ($realSource === false || $realDest === null) {
             return false;
@@ -568,9 +568,10 @@ final class Filesystem
         }
 
         $sourceIds = [];
+        $selected = [];
 
         // A destination that does not exist yet holds no file that could alias a source file.
-        if (!self::collectSourceIds($realSource, $sourceIds, self::quietly(static fn (): bool => file_exists($realDest)), $refuseLinks)) {
+        if (!self::collectSourceIds($realSource, $sourceIds, self::quietly(static fn (): bool => file_exists($realDest)), $options, $selected)) {
             return false;
         }
 
@@ -608,7 +609,7 @@ final class Filesystem
         // lexically ("src/link/../out" makes src/out) where the check followed the link.
         $created = [];
 
-        return self::copyTree($realSource, $realDest, $sourceIds, $created, $options);
+        return self::copyTree($realSource, $realDest, $sourceIds, $created, $options, $selected);
     }
 
     /**
@@ -627,16 +628,19 @@ final class Filesystem
     }
 
     /**
-     * Collect the identity of every directory copyTree() will read and, with $withFiles,
+     * Collect the identity of every directory copyTree() will read, and of each directory a
+     * skip callback leaves out (not walked), and, with $withFiles,
      * of every file it will read (through a file link, the target it reads). Directory
      * links and junctions are skipped as copyTree() skips them. False when a directory
      * contains itself further down (a bind mount of an ancestor), which the copy would
      * follow without end.
      *
      * @param array<string, true> $ids
+     * @param array{links: string, skip: callable|null} $options
+     * @param array<string, true> $selected paths admitted by a skip callback
      * @param array<string, true> $ancestors
      */
-    private static function collectSourceIds(string $directory, array &$ids, bool $withFiles, bool $refuseLinks, array $ancestors = []): bool
+    private static function collectSourceIds(string $directory, array &$ids, bool $withFiles, array $options, array &$selected, string $relative = '', array $ancestors = []): bool
     {
         $id = self::identity($directory);
 
@@ -662,13 +666,26 @@ final class Filesystem
             $path = rtrim($directory, DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/') . DIRECTORY_SEPARATOR . $entry;
 
             $linked = self::isLinked($path);
-            if ($refuseLinks && ($linked
-                || in_array(self::quietly(static fn (): string|false => filetype($path)), [false, 'link', 'unknown'], true))) {
+            $rel = $relative === '' ? $entry : $relative . '/' . $entry;
+            $type = $options['links'] === 'fail' || $options['skip'] !== null
+                ? self::quietly(static fn (): string|false => filetype($path)) : null;
+            if ($options['skip'] !== null) {
+                if (($options['skip'])($rel, !$linked && $type === 'dir') === true) {
+                    // A folder left out is not walked, but it is still the source: its own
+                    // identity is kept, so a Windows link to it by another name is refused.
+                    if (!$linked && $type === 'dir' && ($skippedId = self::identity($path)) !== null) {
+                        $ids[$skippedId] = true;
+                    }
+                    continue;
+                }
+                $selected[$path] = true;
+            }
+            if ($options['links'] === 'fail' && ($linked || in_array($type, [false, 'link', 'unknown'], true))) {
                 return false;
             }
 
             if (is_dir($path)) {
-                if (!$linked && !self::collectSourceIds($path, $ids, $withFiles, $refuseLinks, $ancestors)) {
+                if (!$linked && !self::collectSourceIds($path, $ids, $withFiles, $options, $selected, $rel, $ancestors)) {
                     return false;
                 }
             } elseif ($withFiles && ($fileId = self::identity($path)) !== null) {
@@ -685,11 +702,12 @@ final class Filesystem
      * copy created would walk the output.
      *
      * @param array<string, true> $sourceIds identities of every source directory
+     * @param array<string, true> $selected paths admitted by a skip callback
      * @param array<string, true> $created   identities of every destination directory so far
      * @param array{links: string, skip: callable|null, fileMode: int|null, dirMode: int, onFile: callable|null, umask: int|null} $options
      * @param list<array{string, string|null}> $enclosing destination folders around this one, with their identities
      */
-    private static function copyTree(string $source, string $destination, array $sourceIds, array &$created, array $options, string $relative = '', array $enclosing = []): bool
+    private static function copyTree(string $source, string $destination, array $sourceIds, array &$created, array $options, array $selected, array $enclosing = []): bool
     {
         $sourceId = self::identity($source);
 
@@ -743,7 +761,7 @@ final class Filesystem
                 }
             }
             $copied = $copied && self::mkdir($destination, $mode) && is_dir($destination)
-                && self::copyEntries($source, $destination, $sourceIds, $created, $options, $relative, $enclosing);
+                && self::copyEntries($source, $destination, $sourceIds, $created, $options, $selected, $enclosing);
         } finally {
             $restored = true;
             // The deepest first: a folder's parent may lose owner search once set. The caches are
@@ -767,9 +785,10 @@ final class Filesystem
      * @param array<string, true> $sourceIds
      * @param array<string, true> $created
      * @param array{links: string, skip: callable|null, fileMode: int|null, dirMode: int, onFile: callable|null, umask: int|null} $options
+     * @param array<string, true> $selected
      * @param list<array{string, string|null}> $enclosing destination folders around this one, with their identities
      */
-    private static function copyEntries(string $source, string $destination, array $sourceIds, array &$created, array $options, string $relative, array $enclosing = []): bool
+    private static function copyEntries(string $source, string $destination, array $sourceIds, array &$created, array $options, array $selected, array $enclosing = []): bool
     {
         $separators = DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/';
         $destinationId = self::identity($destination);
@@ -797,14 +816,12 @@ final class Filesystem
             // Trimmed so a root ("C:\", "/") does not double the separator isLinked() compares.
             $srcPath = rtrim($source, $separators) . DIRECTORY_SEPARATOR . $entry;
             $dstPath = rtrim($destination, $separators) . DIRECTORY_SEPARATOR . $entry;
-            $rel = $relative === '' ? $entry : $relative . '/' . $entry;
-            $isLink = is_link($srcPath) || self::isLinked($srcPath)
-                || self::quietly(static fn (): string|false => filetype($srcPath)) === 'unknown';
-
-            if ($options['skip'] !== null && ($options['skip'])($rel, !$isLink && is_dir($srcPath)) === true) {
+            if ($options['skip'] !== null && !isset($selected[$srcPath])) {
                 continue;
             }
 
+            $isLink = self::isLinked($srcPath)
+                || self::quietly(static fn (): string|false => filetype($srcPath)) === 'unknown';
             if ($isLink && $options['links'] === 'fail') {
                 $copied = false;
             } elseif (is_link($srcPath) && is_dir($srcPath)) {
@@ -816,7 +833,7 @@ final class Filesystem
                 // An existing link could lead back into the source or anywhere else.
                 $copied = false;
             } elseif (is_dir($srcPath)) {
-                $copied = self::copyTree($srcPath, $dstPath, $sourceIds, $created, $options, $rel, $chain);
+                $copied = self::copyTree($srcPath, $dstPath, $sourceIds, $created, $options, $selected, $chain);
             } else {
                 if ($options['links'] === 'fail') {
                     // The mode is set on the staged file, before the file appears.
@@ -1160,7 +1177,9 @@ final class Filesystem
 
         // Windows readlink() returns a relative link's resolved absolute target, so a copy
         // of "..\sibling" would point into the source. The target and each folder above it
-        // are checked. The folders above the resolved target are walked as well: stat() does not follow a junction, so one on the way ("C:\alias"
+        // are checked, so a target inside a folder that skip left out (not walked, so only
+        // its own identity is known) is refused too. The folders above the resolved target are
+        // walked as well: stat() does not follow a junction, so one on the way ("C:\alias"
         // to a source folder) hides where the target is. A folder without an identity (one
         // that cannot be read) is passed over, not the end of the walk. Fails closed without
         // an identity for the target, or for a path whose root cannot be told.

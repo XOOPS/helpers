@@ -88,6 +88,7 @@ final class FilesystemGuardsTest extends TestCase
             $this->linkDirectory($this->dir . '/target', $link);
             // The folder before a ".." need not exist, and the link after it is still seen.
             self::assertFalse(Filesystem::putAtomic($this->dir . '/missing/../alias/x.txt', 'x'));
+            self::assertFalse(Filesystem::copyDirectory($this->dir . '/source', $this->dir . '/missing/../alias/copy', $strict));
             self::assertFalse(Filesystem::copyDirectory($this->dir . '/missing/../alias', $this->dir . '/copy', $strict));
             self::assertSame(['.', '..'], scandir($this->dir . '/target'));
             // A ".." back to a checked folder is followed, for a move too, as in 1.1.4.
@@ -110,6 +111,7 @@ final class FilesystemGuardsTest extends TestCase
         try {
             self::assertFalse(Filesystem::putAtomic($this->dir . '/a.txt/../b.txt', 'x'));
             self::assertFalse(Filesystem::putJson($this->dir . '/a.txt/../c.json', []));
+            self::assertFalse(Filesystem::copyDirectory($this->dir . '/src', $this->dir . '/a.txt/../copy', ['links' => 'fail']));
             self::assertSame(['.', '..', 'a.txt', 'src'], scandir($this->dir));
         } finally {
             Filesystem::deleteDirectory($this->dir);
@@ -134,6 +136,7 @@ final class FilesystemGuardsTest extends TestCase
                 self::markTestSkipped($local . ' exists already.');
             }
             self::assertFalse(Filesystem::putAtomic($share . '\\x.txt', 'x'));
+            self::assertFalse(Filesystem::copyDirectory($this->dir . '/src', $share . '\\copy', ['links' => 'fail']));
             self::assertFalse(Filesystem::putAtomic(substr($this->dir, 0, 2), 'x'), 'a drive names no file');
             self::assertDirectoryDoesNotExist($local);
         } finally {
@@ -613,7 +616,8 @@ final class FilesystemGuardsTest extends TestCase
     #[\PHPUnit\Framework\Attributes\TestWith(['copy', true])]
     #[\PHPUnit\Framework\Attributes\TestWith(['move', false])]
     #[\PHPUnit\Framework\Attributes\TestWith(['ancestor', false])]
-    public function strictDirectoryOperationChecksTheWholeSource(string $operation, bool $skipNested): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['destination', false])]
+    public function strictDirectoryOperationChecksSelectedEntries(string $operation, bool $skipNested): void
     {
         $source = $this->dir . '/source';
         $target = $this->dir . '/target';
@@ -629,13 +633,21 @@ final class FilesystemGuardsTest extends TestCase
             if ($skipNested) {
                 $options['skip'] = static fn (string $path): bool => $path === 'nested';
             }
+            mkdir($this->dir . '/plain');
             $result = match ($operation) {
+                'destination' => Filesystem::copyDirectory($this->dir . '/plain', $link . '/child/copied', $options),
                 'move' => Filesystem::moveDirectory($source, $destination, $options),
                 'ancestor' => Filesystem::copyDirectory($link . '/child', $destination, $options),
                 default => Filesystem::copyDirectory($source, $destination, $options),
             };
-            self::assertFalse($result);
-            self::assertDirectoryDoesNotExist($destination);
+            self::assertSame($skipNested, $result);
+            if ($skipNested) {
+                self::assertSame('first', file_get_contents($destination . '/a.txt'));
+                self::assertDirectoryDoesNotExist($destination . '/nested');
+            } else {
+                self::assertDirectoryDoesNotExist($destination);
+                self::assertDirectoryDoesNotExist($target . '/child/copied');
+            }
             self::assertSame('first', file_get_contents($source . '/a.txt'));
         } finally {
             if (is_dir($link) || is_link($link)) {

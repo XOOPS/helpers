@@ -184,6 +184,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   overrides `has()` now receives a `has()` call and, on a hit, a `get()` call (and for a
   `null` value a second `has()` call), where 1.1.4 called `get()` first. Its `has()` should not read the value through `get()`, or repeated reads must be
   safe. A subclass that overrides only `get()` is read once, as in 1.1.4.
+- **`Utility\Filesystem::moveDirectory()`** refuses a destination path that runs through a link
+  or junction, and so does `copyDirectory()` with `links => 'fail'`. With a `skip` callback,
+  `links => 'fail'` checks only the entries the callback keeps.
 
 ## [1.1.4] — 2026-11-21
 
