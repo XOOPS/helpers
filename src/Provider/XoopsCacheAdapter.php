@@ -56,14 +56,33 @@ class XoopsCacheAdapter implements CacheLookupInterface
      * Single-lookup fetch returning ['found' => bool, 'value' => mixed] so Service\Cache::remember()
      * and many() can distinguish stored null/false from a miss in one read.
      *
+     * A subclass answers through its own methods: one that overrides has() gets a has() call
+     * and, on a hit, a get() call; a null value is then checked with has() once more, so an
+     * entry that expired between the calls is a miss. Any other subclass gets one get() call,
+     * and a value of null counts as a miss. So a subclass that keeps the inherited has(), even
+     * one that overrides nothing, cannot tell a stored null from a miss, while a stored false
+     * is found; one that overrides has() reports a stored null as its has() does. These are
+     * separate reads: a subclass whose entries can change between them (another process
+     * writing a non-null value) and that needs one consistent answer overrides lookup().
+     *
      * @return array{found: bool, value: mixed}
      */
     public function lookup(string $key): array
     {
         // Existing subclasses can supply their own store through get() and has().
         if (static::class !== self::class) {
+            if ((new \ReflectionMethod($this, 'has'))->getDeclaringClass()->getName() === self::class) {
+                // The inherited has() is get() !== null: one read answers both.
+                $value = $this->get($key);
+
+                return ['found' => $value !== null, 'value' => $value];
+            }
+            if (!$this->has($key)) {
+                return ['found' => false, 'value' => null];
+            }
             $value = $this->get($key);
 
+            // A null may be a stored null or an entry that expired after has(): ask again.
             return ['found' => $value !== null || $this->has($key), 'value' => $value];
         }
 
@@ -191,6 +210,11 @@ class XoopsCacheAdapter implements CacheLookupInterface
         return ['found' => true, 'value' => $value];
     }
 
+    /**
+     * Whether $key holds an entry now: an entry can expire, or be written, between two calls.
+     *
+     * @phpstan-impure
+     */
     public function has(string $key): bool
     {
         return static::class === self::class ? $this->readEntry($key)['found'] : $this->get($key) !== null;

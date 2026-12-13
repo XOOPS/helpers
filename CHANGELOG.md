@@ -177,6 +177,13 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - **`Utility\Filesystem::moveDirectory()`** refuses a source path that runs through a link or
   junction and a source tree that holds a link to a file, and checks the whole source before
   it copies anything.
+- **`Service\Cache::remember()`** with a subclass of `Provider\XoopsCacheAdapter` asks the
+  subclass's `has()` first and reads the value only when it reports a hit; the adapter's
+  `many()` asks the same way for each key. A `null` value is checked with `has()` once
+  more, so an entry that expires between the calls is a miss. Upgrade note: a subclass that
+  overrides `has()` now receives a `has()` call and, on a hit, a `get()` call (and for a
+  `null` value a second `has()` call), where 1.1.4 called `get()` first. Its `has()` should not read the value through `get()`, or repeated reads must be
+  safe. A subclass that overrides only `get()` is read once, as in 1.1.4.
 
 ## [1.1.4] — 2026-11-21
 
