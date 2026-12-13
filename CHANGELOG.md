@@ -101,6 +101,15 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   `<baseDir>/<language>/<file>`, else of the fallback language's file, else `null`. A
   language that is not a plain ASCII folder name and a link that leads outside the base
   folder are refused.
+- **`Service\Url::isLocalPath()` and `localPath()`** check or choose a local path, with a
+  local fallback. **`Url::navigationTarget()`** accepts any HTTP(S) URL, on this site or not,
+  or a local path; it does not check the site. **`Url::onSiteTarget()`** is for a redirect
+  that must stay on this site: it accepts a local path, or an absolute URL that is
+  `XOOPS_URL` or lies under it. A target whose path holds an encoded slash or backslash
+  (`%2f` or `%5c`, in any case), or that starts or ends with a space, gives the fallback. Any other local path is not checked
+  against `XOOPS_URL`'s folder: with `XOOPS_URL` `https://example.org/shop`, `/news` is
+  accepted, while `https://example.org/news` gives the fallback. **`Url::share()`** builds
+  the share link of a social network, or a `mailto:` link, for an HTTP(S) URL.
 
 ### Changed
 
