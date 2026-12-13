@@ -88,6 +88,15 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   optional `FILTER_FLAG_*` flags (for example `FILTER_FLAG_NO_PRIV_RANGE`), and
   **`Str::mask()`** an optional `$maskLength` for a fixed-length mask that also covers an
   index at or past the end. Calls without the new arguments behave as before.
+- **`Utility\Data::toCsv()`** writes rows as CSV text with RFC 4180 quoting. Rows end in
+  `\n`, not RFC 4180's `\r\n`, and a row that is one empty cell is written as an empty line,
+  which a CSV reader takes as a blank line. `Data::CSV_ESCAPE_FORMULAS`
+  passes every cell through `Str::escapeCsvCell()`, and `Data::CSV_BOM` starts the text with
+  a UTF-8 byte-order mark. Each row's length is checked as it is written (in memory up to
+  2 MB, then in a temporary file), so a row that cannot be written in full (a full disk, no
+  usable temporary folder), or text that cannot be read back in full, throws
+  `RuntimeException` instead of giving a truncated text.
+- **`Utility\Data::toQueryString()`** takes the pair separator (default `&`).
 
 ### Changed
 
