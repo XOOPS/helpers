@@ -64,7 +64,7 @@ interface UrlGeneratorInterface
     public function theme(string $name, string $path = ''): string;
 
     /**
-     * Generate a URL under the uploads root (H3).
+     * Generate a URL under the uploads root.
      *
      * Honors XOOPS_UPLOAD_URL, which is independently configurable and is NOT
      * guaranteed to equal XOOPS_URL . '/uploads'. Falls back to a site-rooted
@@ -77,7 +77,7 @@ interface UrlGeneratorInterface
     public function upload(string $path = '', array $query = [], bool $secure = false): string;
 
     /**
-     * Generate an uploads URL for a module's subfolder (H3).
+     * Generate an uploads URL for a module's subfolder.
      *
      * e.g. moduleUpload('quotes', 'author/pic.png') -> XOOPS_UPLOAD_URL/quotes/author/pic.png
      *

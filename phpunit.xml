@@ -17,6 +17,10 @@
         <testsuite name="Integration">
             <directory>tests/Unit/Integration</directory>
         </testsuite>
+        <testsuite name="Behavior">
+            <directory>tests</directory>
+            <exclude>tests/Unit</exclude>
+        </testsuite>
     </testsuites>
     <source>
         <include>

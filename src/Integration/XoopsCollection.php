@@ -44,15 +44,13 @@ final class XoopsCollection extends Collection
      * @param \CriteriaElement|null  $criteria Optional filter criteria
      * @return self
      */
-    public static function fromHandler(object $handler, ?object $criteria = null): self
+    public static function fromHandler(object $handler, ?object $criteria = null, bool $idAsKey = false): self
     {
-        $objects = [];
-
-        if (method_exists($handler, 'getObjects')) {
-            $objects = $handler->getObjects($criteria) ?: [];
+        if (!is_callable([$handler, 'getObjects'])) {
+            throw new \InvalidArgumentException('The object handler must provide getObjects().');
         }
 
-        return new self($objects);
+        return new self($handler->getObjects($criteria, $idAsKey) ?: []);
     }
 
     /**
@@ -86,13 +84,13 @@ final class XoopsCollection extends Collection
     }
 
     /**
-     * Convert all XOOPS objects to arrays.
+     * Export objects as arrays while preserving projected scalar values, nulls and keys.
      *
-     * @return array<int, array<string, mixed>>
+     * @return array<array-key, mixed>
      */
     public function toArray(): array
     {
-        return array_map(static function (mixed $item): array {
+        return array_map(static function (mixed $item): mixed {
             if (is_object($item) && method_exists($item, 'getValues')) {
                 return $item->getValues();
             }
@@ -101,11 +99,7 @@ final class XoopsCollection extends Collection
                 return $item->toArray();
             }
 
-            if (is_array($item)) {
-                return $item;
-            }
-
-            return (array) $item;
+            return is_object($item) ? (array) $item : $item;
         }, $this->all());
     }
 

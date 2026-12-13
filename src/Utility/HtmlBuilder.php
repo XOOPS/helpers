@@ -45,14 +45,14 @@ final class HtmlBuilder
      * Boolean false or null omits the attribute entirely.
      * All string values are escaped via htmlspecialchars.
      *
-     * @param array<string, string|bool|int|float|null> $attributes
+     * @param array<array-key, string|bool|int|float|null> $attributes
      */
     public static function attributes(array $attributes): string
     {
         $parts = [];
 
         foreach ($attributes as $key => $value) {
-            if ($value === false || $value === null) {
+            if (!is_string($key) || $value === false || $value === null) {
                 continue;
             }
 
@@ -137,10 +137,26 @@ final class HtmlBuilder
      *
      * Use for attribute values. For text content inside a tag body,
      * prefer text() which communicates intent at the call site.
+     *
+     * $html5 picks the HTML5 entity table, as in escapeOnce(): "'" becomes "&apos;" instead
+     * of "&#039;". Both methods move from this bool to a flags argument in XOOPS 4.0.
+     *
+     * @param bool $html5 true for ENT_HTML5, false (default) for ENT_HTML401
      */
-    public static function escape(string $value): string
+    public static function escape(string $value, bool $html5 = false): string
     {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE | ($html5 ? ENT_HTML5 : ENT_HTML401), 'UTF-8');
+    }
+
+    /**
+     * escape() that leaves existing entities alone, for text that may already be escaped
+     * once (a getVar() value, a stored label). Which entities count as existing depends on
+     * the document type: "&apos;" is one in HTML5 and is re-escaped under HTML 4.01.
+     * The bool moves to a flags argument in XOOPS 4.0, with escape().
+     */
+    public static function escapeOnce(string $value, bool $html5 = false): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE | ($html5 ? ENT_HTML5 : ENT_HTML401), 'UTF-8', false);
     }
 
     /**
@@ -171,13 +187,13 @@ final class HtmlBuilder
      */
     private static function isValidName(string $name): bool
     {
-        return $name !== '' && (bool) preg_match('/^[a-zA-Z_][a-zA-Z0-9\-_:.]*$/', $name);
+        return $name !== '' && (bool) preg_match('/^[a-zA-Z_][a-zA-Z0-9\-_:.]*\z/', $name);
     }
 
     /**
      * Build a <link> tag for a stylesheet.
      *
-     * @param array<string, string|bool|int|float|null> $attributes
+     * @param array<array-key, string|bool|int|float|null> $attributes
      */
     public static function stylesheet(string $href, array $attributes = []): string
     {
@@ -190,7 +206,7 @@ final class HtmlBuilder
     /**
      * Build a <script> tag.
      *
-     * @param array<string, string|bool|int|float|null> $attributes
+     * @param array<array-key, string|bool|int|float|null> $attributes
      */
     public static function script(string $src, array $attributes = []): string
     {

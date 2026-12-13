@@ -4,6 +4,190 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning where practical.
 
+## [1.2.0] — 2026-12-12
+
+### Added
+
+- **Cache lookup in one read** — `Contracts\CacheLookupInterface::lookup()` returns
+  `['found' => bool, 'value' => mixed]`, so a stored `null` or `false` is told apart from a
+  miss with a single backend read. `Provider\ArrayCache` and `Provider\XoopsCacheAdapter`
+  implement it, and `Service\Cache::remember()` uses it when the configured adapter does.
+  Adapters that implement only `CacheInterface` work as before. `XoopsCacheAdapter` thus
+  gains a public `lookup(string $key): array` method, which matters to subclasses: one that
+  already declares an incompatible `lookup()` no longer loads. A subclass answers through
+  its own `get()` and `has()`: with the inherited `has()` it cannot tell a stored `null`
+  from a miss, while one that overrides `has()` can, through that method.
+- **`Utility\Filesystem::copyDirectory()` options** — an optional third argument: `links`
+  (`'copy'`, the default, or `'fail'`: a link or junction in the source fails the call
+  before anything is written, and each file is written with `putAtomic()`), `skip` (a
+  callback that leaves entries out), `fileMode`, `dirMode` and `onFile` (a callback after
+  each written file). An unknown key, or a `null` `links` or `dirMode`, throws
+  `InvalidArgumentException`. With `'fail'` a link in a folder that the source path names
+  is refused too, also after a `..`. On POSIX (Windows ignores the mode), a created
+  directory gets `dirMode` less the umask and, where `umask()` is available, less the umask
+  in force when the copy began too, so a callback that loosens the umask widens none.
+  Where `umask()` is available, a `dirMode` that so withholds owner write or search
+  (`0555`, or any mode under a umask of `0200`) is set once that directory's entries are
+  copied; a directory whose mode cannot be set fails the copy. A directory another process
+  creates meanwhile keeps its own mode, and so does one put in place of a created directory
+  during the copy (which then fails). A created directory keeps a setgid bit inherited from
+  its parent. An `onFile` callback that moves away the folder the file went into, or one
+  around it, fails the copy before the next entry is written; a folder put in its place is
+  told by device and inode, or by being a link. On Windows, a directory link whose target
+  is inside the source is refused also when `skip` leaves that folder out.
+- **`Utility\Filesystem::moveDirectory()` options** — an optional third argument with
+  `fileMode` and `dirMode`. A move always refuses links, whatever `links` says; `skip` and
+  `onFile` throw `InvalidArgumentException`.
+- **`Utility\Filesystem::putAtomic()`** replaces a file with a string or the rest of a
+  readable stream: the content is staged beside the destination (on POSIX in a new
+  owner-only folder, so no other user can open it before it is published) and renamed into place, and
+  an existing regular file's permission bits (`mode & 0777`) are kept. Its folder path is
+  followed one name at a time: a `..` returns to the folder before it, a link in any folder
+  the path names is refused, a file on the way is no folder, and a Windows share or drive
+  that cannot be found gives `false`. The file is renamed to that folder's absolute path, so
+  a working-directory change while a stream is read does not move it. A failed file
+  operation gives `false`, not a warning; a warning from the caller's stream still reaches
+  the caller's error handler. A stream is read until it reports its end, so a transfer that a
+  closed or reset connection cut short can be published with only the bytes that arrived:
+  check the length or a hash of network input.
+- **`Utility\Filesystem::replace()`** renames a file over another, and returns `false` when
+  `stat()` reports the source and the destination folder on different devices, where PHP's
+  `rename()` would copy and delete. Known limits: two bind mounts of one filesystem report
+  the same device, so `rename()` can still copy and delete between them, and a source that
+  is a symlink is checked through its target while `rename()` moves the link itself. Pass a
+  regular file.
+- **`Utility\Filesystem::isWithin()`, `resolveFileWithin()` and `resolveDirWithin()`** check
+  that a path is the root or below it, and resolve an existing file (optionally limited to a
+  list of extensions) or directory there (`resolveDirWithin($root, '')` gives the root).
+  `..` segments, NUL bytes, stream wrappers and links that lead outside the root are refused,
+  and so is a root that cannot be resolved (outside an `open_basedir` limit), without a
+  warning, and a path that goes on below an existing file. Names are compared as
+  `realpath()` spells them, case included, so a case-variant sibling in a case-sensitive
+  Windows folder is outside; `zip()` and `unzip()` now compare the same way.
+- **`Utility\Filesystem::directorySize()`** sums the sizes of the regular files below a
+  directory. It returns `false` for a directory that is itself a link, also when a trailing
+  `.` follows the link, for a path with a `..` segment in which any folder is a link, for a
+  file whose size cannot be read, and for an entry whose metadata cannot be read. An
+  `open_basedir` root, whose parent cannot be read, is measured when named by its canonical
+  path.
+- **`Utility\HtmlBuilder::escape()`** takes `$html5` (default `false`) for the HTML5 entity
+  table, so `'` becomes `&apos;`. **`HtmlBuilder::escapeOnce()`** escapes without encoding
+  existing entities a second time.
+- **`Utility\Str::limitBytes()`** cuts to a byte length that includes the ending, never inside
+  a UTF-8 sequence. **`Str::limitHtml()`** and **`Str::limitHtmlWords()`** truncate HTML to a
+  number of visible characters or words and keep the tags balanced. Comments and
+  declarations such as a doctype count for nothing (one never closed runs to the end, as in
+  HTML), a character reference counts as the text an HTML parser reads (`&#128;` is one
+  euro sign; one standing for whitespace, `&#13;` too, separates words), every HTML block
+  element ends a word, and invalid UTF-8 is replaced first.
+  **`Str::escapeCsvCell()`** neutralizes a spreadsheet formula: it puts `'` before a cell
+  that starts with a tab, CR or LF, or whose first character after any leading ASCII
+  whitespace is `=`, `+`, `-` or `@`. A negative number such as `-1.5` is left as it is.
+  **`Str::isHttpUrl()`** accepts only `http` and `https` URLs.
+- **`Utility\Str::isUrl()`** takes an optional list of allowed schemes, **`Str::isIp()`**
+  optional `FILTER_FLAG_*` flags (for example `FILTER_FLAG_NO_PRIV_RANGE`), and
+  **`Str::mask()`** an optional `$maskLength` for a fixed-length mask that also covers an
+  index at or past the end. Calls without the new arguments behave as before.
+- **`Utility\Data::toCsv()`** writes rows as CSV text with RFC 4180 quoting. Rows end in
+  `\n`, not RFC 4180's `\r\n`, and a row that is one empty cell is written as an empty line,
+  which a CSV reader takes as a blank line. `Data::CSV_ESCAPE_FORMULAS`
+  passes every cell through `Str::escapeCsvCell()`, and `Data::CSV_BOM` starts the text with
+  a UTF-8 byte-order mark. Each row's length is checked as it is written (in memory up to
+  2 MB, then in a temporary file), so a row that cannot be written in full (a full disk, no
+  usable temporary folder), or text that cannot be read back in full, throws
+  `RuntimeException` instead of giving a truncated text.
+- **`Utility\Data::toQueryString()`** takes the pair separator (default `&`).
+- **`Service\Path::resolveLocalizedFile()`** returns the real path of
+  `<baseDir>/<language>/<file>`, else of the fallback language's file, else `null`. A
+  language that is not a plain ASCII folder name and a link that leads outside the base
+  folder are refused.
+- **`Service\Url::isLocalPath()` and `localPath()`** check or choose a local path, with a
+  local fallback. **`Url::navigationTarget()`** accepts any HTTP(S) URL, on this site or not,
+  or a local path; it does not check the site. **`Url::onSiteTarget()`** is for a redirect
+  that must stay on this site: it accepts a local path, or an absolute URL that is
+  `XOOPS_URL` or lies under it. A target whose path holds an encoded slash or backslash
+  (`%2f` or `%5c`, in any case), or that starts or ends with a space, gives the fallback. Any other local path is not checked
+  against `XOOPS_URL`'s folder: with `XOOPS_URL` `https://example.org/shop`, `/news` is
+  accepted, while `https://example.org/news` gives the fallback. **`Url::share()`** builds
+  the share link of a social network, or a `mailto:` link, for an HTTP(S) URL.
+- **`Utility\Pagination`** — pagination arithmetic without output: page count, current page,
+  offset, row range, previous and next, and a band of page numbers (`pages()`), from a page
+  number or from an offset (`Pagination::fromOffset()`).
+- **`Integration\XoopsCollection::fromHandler()`** takes `$idAsKey` to key the collection by
+  object id.
+
+### Changed
+
+- **`Provider\ArrayCache` and `Provider\XoopsCacheAdapter`** — `many()` returns a stored
+  `null` instead of the default, and `XoopsCacheAdapter::has()` reports it as present
+  (`ArrayCache::has()` already did). `set()` with a negative TTL deletes the entry, and a
+  deadline past `PHP_INT_MAX` is capped. In `ArrayCache` and on the adapter's file fallback
+  an entry expires at its deadline second; the native XOOPS cache and APCu keep their own
+  expiry, and the native file engine still returns an entry during that second. On the file
+  fallback, `set()` returns `false` when the cache directory cannot be created, a read
+  leaves an expired entry on disk, and an entry without a valid expiry time is a miss.
+- **`Utility\Filesystem::readJson()`** returns `[]` for `{}` and decodes objects with numeric
+  keys. A top-level list or scalar still gives `null`. It reads only a path that `is_file()`
+  reports as a readable regular file: a stream path without file metadata, such as `php://`
+  or `http://`, now gives `null`, also under an error handler that throws, while a
+  `file://` path to a regular file is still read.
+- **`Utility\Filesystem::putJson()`** writes through `putAtomic()`, so a reader never sees a
+  half-written file. It refuses a stream-wrapper path and a path whose folders run through a
+  link (an ordinary `..` works, as in 1.1.4), and it replaces the name instead of writing
+  through it: a symlink at the destination
+  becomes a file, and other hard links to the old file keep the old content. The process
+  must now be able to create entries in the file's folder: where it can write only the
+  existing file, `putJson()` returns `false` and the file is unchanged.
+- **`Utility\Filesystem::copyDirectory()`** also refuses a destination that is an ancestor of
+  the source (`false`, nothing written).
+- **`Utility\Filesystem::moveDirectory()`** refuses overlapping source and destination trees,
+  and a source path with a `..` segment, even one that leads to an ordinary folder. Its copy
+  replaces an existing destination file by rename, so other hard links to that file keep the
+  old content.
+- **`Utility\Filesystem::secureDir()`** fails when a link holds the guard's name, and writes a
+  new guard in full before it appears under its name (on POSIX, in a folder whose name ends
+  in `\`, not its namesake without it). An existing guard file is kept, as before. Where the filesystem has no hard links, a guard that another process writes at the
+  same moment can be replaced.
+- **`Utility\Filesystem::mkdir()`** returns `true` when another process created the directory
+  first. Its warning is silenced with `@` only: an error handler that ignores `@` still
+  receives it and may throw, as in 1.1.4, and so may `secureDir()`, which creates its folder
+  the same way.
+- **`Utility\HtmlBuilder::attributes()`** skips entries with an integer key, and an attribute
+  name with a trailing newline is no longer accepted. **`HtmlBuilder::tag()`** uses the same
+  name check: a tag name with a trailing newline now gives a `div`.
+- **`Utility\Str::isHexColor()`** no longer accepts a trailing newline.
+- **`Utility\Str::random()`** draws every character evenly from letters and digits. The
+  characters `A` and `z` were twice as likely as the others. A negative length gives `''`;
+  it could give up to three characters.
+- **`Integration\XoopsCollection::fromHandler()`** throws `InvalidArgumentException` for a
+  handler without `getObjects()`. It returned an empty collection. It always passes
+  `$idAsKey` (default `false`) to `getObjects()` as the second argument, which overrides a
+  handler's own default for that parameter, and accepts a handler whose `getObjects()` is
+  reached through `__call()`.
+
+### Fixed
+
+- **`Utility\Number::currency()`** keeps the currency when `intl` is not loaded or the
+  formatter fails: `currency(12.5, 'EUR')` gives `EUR 12.50` instead of `12.50`. A code that
+  is not three letters is left out of the result.
+- **`Integration\XoopsCollection::toArray()`** keeps the keys, scalar values and `null`
+  entries of a collection. It turned each scalar into a one-element array and `null` into
+  `[]`. Objects are exported as before, and an object's export method may now return
+  something other than an array, which is kept (it raised a `TypeError`).
+- **`Utility\Filesystem::moveDirectory()`** refuses a source path that runs through a link or
+  junction and a source tree that holds a link to a file, and checks the whole source before
+  it copies anything.
+- **`Service\Cache::remember()`** with a subclass of `Provider\XoopsCacheAdapter` asks the
+  subclass's `has()` first and reads the value only when it reports a hit; the adapter's
+  `many()` asks the same way for each key. A `null` value is checked with `has()` once
+  more, so an entry that expires between the calls is a miss. Upgrade note: a subclass that
+  overrides `has()` now receives a `has()` call and, on a hit, a `get()` call (and for a
+  `null` value a second `has()` call), where 1.1.4 called `get()` first. Its `has()` should not read the value through `get()`, or repeated reads must be
+  safe. A subclass that overrides only `get()` is read once, as in 1.1.4.
+- **`Utility\Filesystem::moveDirectory()`** refuses a destination path that runs through a link
+  or junction, and so does `copyDirectory()` with `links => 'fail'`. With a `skip` callback,
+  `links => 'fail'` checks only the entries the callback keeps.
+
 ## [1.1.4] — 2026-11-21
 
 ### Fixed

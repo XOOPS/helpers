@@ -22,6 +22,7 @@ namespace Xoops\Helpers\Service;
 
 use Xoops\Helpers\Contracts\PathLocatorInterface;
 use Xoops\Helpers\Provider\DefaultPathLocator;
+use Xoops\Helpers\Utility\Filesystem;
 
 /**
  * Static facade for XOOPS path resolution.
@@ -76,7 +77,7 @@ final class Path
     }
 
     /**
-     * Filesystem path under a module's uploads subfolder (H3 symmetry with Url::moduleUpload).
+     * Filesystem path under a module's uploads subfolder (the counterpart of Url::moduleUpload()).
      *
      * e.g. moduleUpload('quotes', 'author') -> XOOPS_UPLOAD_PATH/quotes/author
      */
@@ -154,5 +155,30 @@ final class Path
     private static function locator(): PathLocatorInterface
     {
         return self::$locator ??= new DefaultPathLocator();
+    }
+
+    /**
+     * Real path of "<baseDir>/<language>/<file>", else of "<baseDir>/<fallback>/<file>", else null.
+     *
+     * For any folder laid out by language (module language files, theme language files,
+     * help pages). A language or fallback is used only as a plain ASCII folder name (letters,
+     * digits, "_", "-" and "."; not "." or ".."), so "../x", a NUL byte or a non-ASCII name
+     * is never used; $file may have subfolders but no ".." segment. A link that
+     * leads outside $baseDir is refused, and a missing file gives null without a warning.
+     */
+    public static function resolveLocalizedFile(string $baseDir, string $language, string $file, string $fallback = 'english'): ?string
+    {
+        $file = ltrim(str_replace('\\', '/', $file), '/');
+
+        foreach (array_unique([$language, $fallback]) as $candidate) {
+            if (
+                preg_match('/\A[A-Za-z0-9_.-]+\z/', $candidate) === 1 && $candidate !== '.' && $candidate !== '..'
+                && null !== ($path = Filesystem::resolveFileWithin($baseDir, $candidate . '/' . $file))
+            ) {
+                return $path;
+            }
+        }
+
+        return null;
     }
 }

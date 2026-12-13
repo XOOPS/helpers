@@ -1279,7 +1279,7 @@ final class FilesystemTest extends TestCase
         self::assertFalse(Filesystem::zip($this->tmp . '/nosuchdir', $this->tmp . '/out.zip'));
     }
 
-    // ── H2: single-file copy ────────────────────────────────
+    // ── single-file copy ────────────────────────────────────
 
     public function testCopyCreatesMissingDestDirAndCopiesContents(): void
     {
@@ -1309,7 +1309,7 @@ final class FilesystemTest extends TestCase
         self::assertFalse(Filesystem::copy($dir, $this->tmp . '/out.txt'));
     }
 
-    // ── H2: single-file delete ──────────────────────────────
+    // ── single-file delete ──────────────────────────────────
 
     public function testDeleteRemovesFile(): void
     {
@@ -1346,7 +1346,7 @@ final class FilesystemTest extends TestCase
         self::assertDirectoryExists($this->tmp . '/realdir/sub');
     }
 
-    // ── H2: single-file move ────────────────────────────────
+    // ── single-file move ────────────────────────────────────
 
     public function testMoveRelocatesFileAndCreatesDestDir(): void
     {
@@ -1367,7 +1367,7 @@ final class FilesystemTest extends TestCase
         self::assertFalse(Filesystem::move($this->tmp . '/missing.txt', $this->tmp . '/out.txt'));
     }
 
-    // ── H2: rename is an alias of move ──────────────────────
+    // ── rename is an alias of move ──────────────────────────
 
     public function testRenameBehavesAsMove(): void
     {
@@ -1388,7 +1388,7 @@ final class FilesystemTest extends TestCase
         self::assertFalse(Filesystem::rename($this->tmp . '/nope.txt', $this->tmp . '/out.txt'));
     }
 
-    // ── H7: secureDir ───────────────────────────────────────
+    // ── secureDir ───────────────────────────────────────────
 
     public function testSecureDirCreatesDirectoryAndIndexGuard(): void
     {
