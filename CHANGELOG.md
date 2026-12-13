@@ -97,6 +97,10 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   usable temporary folder), or text that cannot be read back in full, throws
   `RuntimeException` instead of giving a truncated text.
 - **`Utility\Data::toQueryString()`** takes the pair separator (default `&`).
+- **`Service\Path::resolveLocalizedFile()`** returns the real path of
+  `<baseDir>/<language>/<file>`, else of the fallback language's file, else `null`. A
+  language that is not a plain ASCII folder name and a link that leads outside the base
+  folder are refused.
 
 ### Changed
 
