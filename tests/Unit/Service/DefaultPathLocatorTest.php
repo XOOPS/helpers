@@ -25,7 +25,7 @@ use Xoops\Helpers\Provider\DefaultPathLocator;
 
 final class DefaultPathLocatorTest extends TestCase
 {
-    // ── H1: forward-slash paths ─────────────────────────────
+    // ── forward-slash paths ─────────────────────────────────
 
     public function testModulePathContainsNoBackslash(): void
     {

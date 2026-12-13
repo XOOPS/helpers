@@ -260,7 +260,7 @@ final class Filesystem
     }
 
     /**
-     * Copy a single file, creating the destination directory if needed (H2).
+     * Copy a single file, creating the destination directory if needed.
      *
      * For directories use copyDirectory().
      */
@@ -280,7 +280,7 @@ final class Filesystem
     }
 
     /**
-     * Delete a single file, symlink or junction (H2), never a link's target. Returns true
+     * Delete a single file, symlink or junction, never a link's target. Returns true
      * if already absent.
      *
      * Refuses real directories — use deleteDirectory() for those.
@@ -319,7 +319,7 @@ final class Filesystem
     }
 
     /**
-     * Move/rename a single file, creating the destination directory if needed (H2).
+     * Move/rename a single file, creating the destination directory if needed.
      *
      * Falls back to copy-then-delete when rename() cannot cross filesystems
      * (e.g. moving between devices/mount points), mirroring moveDirectory().
@@ -350,7 +350,7 @@ final class Filesystem
     }
 
     /**
-     * Alias of move() for call sites that read more naturally as a rename (H2).
+     * Alias of move() for call sites that read more naturally as a rename.
      */
     public static function rename(string $source, string $destination): bool
     {
@@ -358,7 +358,7 @@ final class Filesystem
     }
 
     /**
-     * Create a directory and drop an anti-listing index.html guard (H7).
+     * Create a directory and drop an anti-listing index.html guard.
      *
      * Matches the XOOPS convention: the guard contains the JS history-back
      * redirect that modules currently write by hand after each mkdir. An existing

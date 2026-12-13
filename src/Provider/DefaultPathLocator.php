@@ -91,7 +91,7 @@ class DefaultPathLocator implements PathLocatorInterface
     /**
      * Join a base path with a relative path.
      *
-     * Always emits forward slashes (H1): XOOPS stores/compares/echoes paths as
+     * Always emits forward slashes: XOOPS stores/compares/echoes paths as
      * forward-slash strings and PHP accepts '/' on every platform, so building
      * paths with DIRECTORY_SEPARATOR (backslash on Windows) produced values that
      * could not be compared against legacy constants. Normalising to '/' makes

@@ -27,7 +27,7 @@ use Xoops\Helpers\Provider\DefaultUrlGenerator;
 
 final class DefaultUrlGeneratorTest extends TestCase
 {
-    // ── H3: XOOPS_UPLOAD_URL honored ────────────────────────
+    // ── XOOPS_UPLOAD_URL honored ────────────────────────────
     //
     // XOOPS_UPLOAD_URL is not defined by the shared bootstrap (and constants
     // cannot be undefined once set), so the honored-constant branch is tested
@@ -74,7 +74,7 @@ final class DefaultUrlGeneratorTest extends TestCase
         self::assertSame('http://x.test/uploads/p.png', $result);
     }
 
-    // ── H3: fallback when XOOPS_UPLOAD_URL is undefined ──────
+    // ── fallback when XOOPS_UPLOAD_URL is undefined ──────────
     // XOOPS_URL is defined as 'http://localhost' by the bootstrap.
 
     public function testUploadFallbackIsSiteRooted(): void

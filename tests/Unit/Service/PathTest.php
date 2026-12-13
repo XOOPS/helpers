@@ -67,7 +67,7 @@ final class PathTest extends TestCase
         self::assertStringContainsString('starter', $result);
     }
 
-    // ── H3: moduleUpload() filesystem path ──────────────────
+    // ── moduleUpload() filesystem path ──────────────────────
 
     public function testModuleUploadEqualsUploadsPathOfCombinedPath(): void
     {

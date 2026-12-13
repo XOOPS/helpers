@@ -60,7 +60,7 @@ final class UrlTest extends TestCase
         self::assertSame('http://localhost/themes/starter/css/style.css', $result);
     }
 
-    // ── H3: upload URLs (XOOPS_UPLOAD_URL undefined → site-rooted fallback) ──
+    // ── upload URLs (XOOPS_UPLOAD_URL undefined → site-rooted fallback) ──────
     // The test bootstrap deliberately does NOT define XOOPS_UPLOAD_URL, so these
     // exercise the fallback branch. The honored-constant branch is covered in a
     // separate, process-isolated test (see DefaultUrlGeneratorTest).

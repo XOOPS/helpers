@@ -77,7 +77,7 @@ final class Path
     }
 
     /**
-     * Filesystem path under a module's uploads subfolder (H3 symmetry with Url::moduleUpload).
+     * Filesystem path under a module's uploads subfolder (the counterpart of Url::moduleUpload()).
      *
      * e.g. moduleUpload('quotes', 'author') -> XOOPS_UPLOAD_PATH/quotes/author
      */
