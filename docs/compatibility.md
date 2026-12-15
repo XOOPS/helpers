@@ -33,7 +33,13 @@ the host and file cache checks. The older 2.8 bundle had one failing
 `DirectoryCheckerTest` assertion with both its original lock and the preview.
 The 4.0 checks did not cover CMS pages.
 
-## Repeat the checks
+## Test the latest preview
+
+The commands using `2.0.x-dev` select the current tip of `master`. Its commit and
+dependencies can change. To reproduce an earlier run, restore the matching
+consumer revision, local packages, `composer.json` and `composer.lock`, then
+run `composer install`. Check the Helpers reference in `composer.lock`
+against the commit recorded for that run before comparing results.
 
 In a disposable copy of the application, retain the working revision, local
 packages, manifest and lockfile. Start in the application's Composer directory.
