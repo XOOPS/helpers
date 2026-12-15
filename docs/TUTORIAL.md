@@ -150,6 +150,9 @@ $moduleConfig = Cache::remember("{$dirname}_config", 3600, fn() => xoops_getModu
 
 To expose module preferences through `Config`, register the loader
 before the first lookup. The module helper still owns database access.
+If you are switching sources and `config.mymod` may already be cached,
+call `Config::reload('mymod')` once after registration and before the first
+read. Registering a loader alone leaves existing cached settings in place.
 
 ```php
 use Xoops\Helpers\Service\Config;
