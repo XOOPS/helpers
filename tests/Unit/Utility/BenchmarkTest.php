@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 /**
- * @copyright    2000-2026 XOOPS Project (https://xoops.org/)
- * @license      GNU GPL 2.0 or later (https://www.gnu.org/licenses/gpl-2.0.html)
- * @author       XOOPS Development Team
+ * This file is part of XOOPS Helpers.
+ *
+ * @copyright 2000-2026 XOOPS Project (https://xoops.org/)
+ * @license   MIT (https://opensource.org/license/mit)
+ * @author    XOOPS Development Team
  */
 
 namespace Xoops\Helpers\Tests\Unit\Utility;

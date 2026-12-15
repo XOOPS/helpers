@@ -2,7 +2,7 @@
 
 Convention-over-configuration utility and service helpers for XOOPS CMS development.
 
-[![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg)](https://www.php.net/)
 
 **41 source files. 151 tests. Zero configuration. XSS-safe HTML by default. One `composer require`.**
@@ -384,4 +384,6 @@ See [TUTORIAL.md](TUTORIAL.md) for a comprehensive guide with before/after compa
 
 ## License
 
-[GNU GPL v2](LICENSE) or later. See [LICENSE](LICENSE) for details.
+XOOPS Helpers is available under the [MIT License](LICENSE).
+
+Copyright (c) 2000-2026 XOOPS Project (https://xoops.org).

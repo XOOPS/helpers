@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [1.2.1] — Unreleased
 
+### Changed
+
+- XOOPS Helpers is now licensed under the [MIT License](LICENSE).
+
 ### Fixed
 
 - **`Service\HtmlSanitizer`** uses in-memory definitions by default when `XOOPS_ROOT_PATH`
