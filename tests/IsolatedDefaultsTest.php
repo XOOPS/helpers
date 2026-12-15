@@ -17,26 +17,104 @@ use Xoops\Helpers\Service\HtmlSanitizer;
 
 final class IsolatedDefaultsTest extends TestCase
 {
-    public function testMissingRootIsDeprecatedOnceAndKeepsLegacyPaths(): void
+    public function testEnvironmentOverrideAndLateHostConfiguration(): void
     {
         $result = $this->withoutBootstrap(<<<'PHP'
-            use Xoops\Helpers\Provider\DefaultPathLocator;
+            use Xoops\Helpers\Utility\Environment;
 
-            $notices = [];
-            set_error_handler(static function (int $level, string $message) use (&$notices): bool {
-                $notices[] = [$level, $message];
-                return true;
-            });
-            $base = (new DefaultPathLocator())->basePath();
-            $module = (new DefaultPathLocator())->modulePath('news');
-            echo json_encode([$base, $module, $notices]);
+            putenv('APP_ENV=staging');
+            $app = Environment::current();
+            define('XOOPS_ENVIRONMENT', 'development');
+            Environment::set('testing');
+            $override = Environment::current();
+            Environment::reset();
+            echo json_encode([$app, $override, Environment::current()]);
             PHP);
 
-        self::assertSame('', $result[0]);
-        self::assertSame('/modules/news', $result[1]);
-        self::assertCount(1, $result[2]);
-        self::assertSame(E_USER_DEPRECATED, $result[2][0][0]);
-        self::assertStringContainsString('Path::use()', $result[2][0][1]);
+        self::assertSame(['staging', 'testing', 'development'], $result);
+    }
+
+    public function testSiteUrlRespectsTheConfiguredSubdirectory(): void
+    {
+        $result = $this->withoutBootstrap(<<<'PHP'
+            use Xoops\Helpers\Service\Url;
+
+            define('XOOPS_URL', 'https://example.test/Site/');
+            echo json_encode([
+                Url::onSiteTarget('https://example.test/Site/news'),
+                Url::onSiteTarget('https://example.test/news'),
+            ]);
+            PHP);
+
+        self::assertSame(['https://example.test/Site/news', 'index.php'], $result);
+    }
+
+    public function testStorageAndUploadsRemainIndependentOfTheRoot(): void
+    {
+        $result = $this->withoutBootstrap(<<<'PHP'
+            use Xoops\Helpers\Service\Path;
+
+            define('XOOPS_VAR_PATH', '/data');
+            define('XOOPS_UPLOAD_PATH', '/media');
+            $paths = [Path::storage('cache'), Path::moduleUpload('news', 'images')];
+            try {
+                Path::module('news');
+            } catch (\LogicException $e) {
+                $paths[] = $e->getMessage();
+            }
+            echo json_encode($paths);
+            PHP);
+
+        self::assertSame('/data/cache', $result[0]);
+        self::assertSame('/media/news/images', $result[1]);
+        self::assertCount(3, $result);
+        self::assertStringContainsString('Path::use()', $result[2]);
+    }
+
+    public function testEmptyRootCannotSupplyADefaultStoragePath(): void
+    {
+        $result = $this->withoutBootstrap(<<<'PHP'
+            use Xoops\Helpers\Service\Path;
+
+            define('XOOPS_ROOT_PATH', '');
+            try {
+                Path::storage('cache');
+                echo json_encode(null);
+            } catch (\LogicException $e) {
+                echo json_encode([$e::class, $e->getMessage()]);
+            }
+            PHP);
+
+        self::assertIsArray($result);
+        self::assertSame(\LogicException::class, $result[0]);
+        self::assertStringContainsString('XOOPS_ROOT_PATH', $result[1]);
+    }
+
+    public function testSanitizerPicksUpHostStorageAfterLateBootstrap(): void
+    {
+        if (!HtmlSanitizer::isAvailable()) {
+            self::markTestSkipped('Requires HTMLPurifier.');
+        }
+
+        $result = $this->withoutBootstrap(<<<'PHP'
+            use Xoops\Helpers\Service\HtmlSanitizer;
+            use Xoops\Helpers\Service\Path;
+
+            $before = HtmlSanitizer::purifier();
+            define('XOOPS_ROOT_PATH', $argv[2] . '-root');
+            $after = HtmlSanitizer::purifier();
+            echo json_encode([
+                $before->config->get('Cache.DefinitionImpl'),
+                $before !== $after,
+                Path::storage('caches/htmlpurifier'),
+                $after->config->get('Cache.SerializerPath'),
+                $after === HtmlSanitizer::purifier(),
+            ]);
+            PHP);
+
+        $dir = str_replace('\\', '/', XOOPS_ROOT_PATH) . '/standalone-root/xoops_data/caches/htmlpurifier';
+        self::assertSame([null, true, $dir, $dir, true], $result);
+        self::assertFileExists($dir . '/index.html');
     }
 
     public function testSanitizerUsesMemoryWithoutARoot(): void
@@ -50,7 +128,7 @@ final class IsolatedDefaultsTest extends TestCase
             use Xoops\Helpers\Service\HtmlSanitizer;
             use Xoops\Helpers\Service\Path;
 
-            // Confine any attempted writes by the old implementation to the test root.
+            // Storage alone must not opt the sanitizer into disk caching.
             define('XOOPS_VAR_PATH', $argv[2]);
             $html = HtmlSanitizer::purify('<p>safe</p><script>bad()</script>');
             $default = HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl');
@@ -65,7 +143,7 @@ final class IsolatedDefaultsTest extends TestCase
         self::assertDirectoryDoesNotExist(XOOPS_ROOT_PATH . '/standalone');
     }
 
-    public function testSanitizerUsesCustomStorageWithoutARoot(): void
+    public function testSanitizerUsesExplicitCustomStorageWithoutARoot(): void
     {
         if (!HtmlSanitizer::isAvailable()) {
             self::markTestSkipped('Requires HTMLPurifier.');
@@ -84,12 +162,18 @@ final class IsolatedDefaultsTest extends TestCase
                     return $this->dir . '/' . $path;
                 }
             });
+            $implicit = HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl');
+            $directory = Path::storage('caches/htmlpurifier');
+            $createdImplicitly = is_dir($directory);
+            HtmlSanitizer::useCacheDirectory($directory);
             $html = HtmlSanitizer::purify('<p>safe</p>');
-            echo json_encode([$html, HtmlSanitizer::purifier()->config->get('Cache.SerializerPath')]);
+            $path = HtmlSanitizer::purifier()->config->get('Cache.SerializerPath');
+            HtmlSanitizer::useCacheDirectory(null);
+            echo json_encode([$implicit, $createdImplicitly, $html, $path, HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl')]);
             PHP);
 
         $dir = XOOPS_ROOT_PATH . '/standalone-custom/caches/htmlpurifier';
-        self::assertSame(['<p>safe</p>', $dir], $result);
+        self::assertSame([null, false, '<p>safe</p>', $dir, null], $result);
         self::assertDirectoryExists($dir);
     }
 

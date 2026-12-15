@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Xoops\Helpers\Service;
 
+use Xoops\Helpers\Support\HostDefaults;
 use Xoops\Helpers\Utility\Filesystem;
 
 /**
@@ -41,8 +42,22 @@ final class HtmlSanitizer
     public const DEFAULT_ALLOWED = 'p,br,strong,b,em,i,u,s,blockquote,span[class|style],div[class|style],'
         . 'ul,ol,li,a[href|title|target|rel],h3,h4';
 
-    /** @var array<string, \HTMLPurifier> memoized instances keyed by config signature */
+    private static ?string $cacheDirectory = null;
+
+    /** @var array<string, \HTMLPurifier> memoized instances keyed by directory and directives */
     private static array $purifiers = [];
+
+    /**
+     * Set the definition directory itself. Null restores automatic host
+     * detection. An empty or unusable directory selects in-memory definitions.
+     */
+    public static function useCacheDirectory(?string $dir): void
+    {
+        if (self::$cacheDirectory !== $dir) {
+            self::$cacheDirectory = $dir;
+            self::flush();
+        }
+    }
 
     /**
      * Whether the HTMLPurifier library is installed and usable.
@@ -77,7 +92,7 @@ final class HtmlSanitizer
     }
 
     /**
-     * Memoized purifier for one directive set; null when unavailable.
+     * Memoized purifier for the selected directory and directives. Returns null when unavailable.
      *
      * @param array<string, mixed> $config HTMLPurifier directive overrides
      */
@@ -86,7 +101,9 @@ final class HtmlSanitizer
         if (!self::isAvailable()) {
             return null;
         }
-        $key = md5(serialize($config));
+        // The host can finish bootstrapping after the first call.
+        $cacheDir = self::cacheDir();
+        $key = serialize([$cacheDir, $config]);
         if (isset(self::$purifiers[$key])) {
             return self::$purifiers[$key];
         }
@@ -95,8 +112,7 @@ final class HtmlSanitizer
             if (!\array_key_exists('HTML.Allowed', $config)) {
                 $purifierConfig->set('HTML.Allowed', self::DEFAULT_ALLOWED);
             }
-            $cacheDir = self::cacheDir();
-            if ('' !== $cacheDir) {
+            if ($cacheDir !== '' && Filesystem::secureDir($cacheDir) && is_writable($cacheDir)) {
                 $purifierConfig->set('Cache.SerializerPath', $cacheDir);
             } else {
                 // No writable cache dir: rebuild in-memory rather than letting
@@ -116,34 +132,27 @@ final class HtmlSanitizer
     /**
      * Drop every memoized purifier instance.
      *
-     * Only needed when the cache directory or directive defaults change within
-     * a single request — chiefly in tests.
+     * This leaves the configured directory in place. Call useCacheDirectory(null)
+     * to restore automatic host detection.
      */
     public static function flush(): void
     {
         self::$purifiers = [];
     }
 
-    /**
-     * Writable definition-cache directory, secured with an index.html guard;
-     * empty string when none can be provided.
-     */
+    /** Select the definition directory without touching disk on a cache hit. */
     private static function cacheDir(): string
     {
-        $hasRoot = \defined('XOOPS_ROOT_PATH');
-        if (!$hasRoot && !Path::hasCustomStorage()) {
+        if (self::$cacheDirectory !== null) {
+            return self::$cacheDirectory;
+        }
+
+        $root = HostDefaults::rootPath();
+        if ($root === null) {
             return '';
         }
 
-        try {
-            $dir = Path::storage('caches/htmlpurifier');
-        } catch (\Throwable $e) {
-            $dir = $hasRoot && \defined('XOOPS_VAR_PATH') ? XOOPS_VAR_PATH . '/caches/htmlpurifier' : '';
-        }
-        if ('' === $dir || !Filesystem::secureDir($dir) || !is_writable($dir)) {
-            return '';
-        }
-
-        return $dir;
+        $storage = HostDefaults::varPath() ?? $root . '/xoops_data';
+        return rtrim(str_replace('\\', '/', $storage), '/') . '/caches/htmlpurifier';
     }
 }

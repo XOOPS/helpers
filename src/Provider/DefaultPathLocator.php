@@ -12,10 +12,14 @@ declare(strict_types=1);
 
 namespace Xoops\Helpers\Provider;
 
+use LogicException;
 use Xoops\Helpers\Contracts\PathLocatorInterface;
+use Xoops\Helpers\Support\HostDefaults;
 
 /**
  * Default path locator using XOOPS constants.
+ *
+ * Operations that need a missing installation root throw LogicException.
  *
  * Maps logical paths to XOOPS filesystem locations:
  * - base    -> XOOPS_ROOT_PATH
@@ -39,11 +43,7 @@ class DefaultPathLocator implements PathLocatorInterface
 
     public function storagePath(string $path = ''): string
     {
-        $base = defined('XOOPS_VAR_PATH')
-            ? XOOPS_VAR_PATH
-            : self::rootPath() . '/xoops_data';
-
-        return self::join($base, $path);
+        return self::join(HostDefaults::varPath() ?? self::rootPath() . '/xoops_data', $path);
     }
 
     public function uploadsPath(string $path = ''): string
@@ -77,21 +77,8 @@ class DefaultPathLocator implements PathLocatorInterface
 
     private static function rootPath(): string
     {
-        if (defined('XOOPS_ROOT_PATH')) {
-            return XOOPS_ROOT_PATH;
-        }
-
-        static $warned = false;
-        if (!$warned) {
-            $warned = true;
-            trigger_error(
-                'Using DefaultPathLocator without XOOPS_ROOT_PATH is deprecated and will throw in 2.0. '
-                . 'Configure a locator with Path::use().',
-                E_USER_DEPRECATED,
-            );
-        }
-
-        return '';
+        return HostDefaults::rootPath()
+            ?? throw new LogicException('XOOPS_ROOT_PATH is unavailable. Configure a locator with Path::use().');
     }
 
     /**

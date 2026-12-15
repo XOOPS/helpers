@@ -15,9 +15,14 @@ namespace Xoops\Helpers\Tests\Standalone;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use Xoops\Helpers\Provider\DefaultPathLocator;
 use Xoops\Helpers\Service\HtmlSanitizer;
+use Xoops\Helpers\Service\Url;
+use Xoops\Helpers\Support\HostDefaults;
 use Xoops\Helpers\Tests\Architecture\HostLayer;
 use Xoops\Helpers\Utility\Environment;
+use Xoops\Helpers\Utility\LocalizedFile;
+use Xoops\Helpers\Utility\Redirect;
 
 final class ToolkitTest extends TestCase
 {
@@ -44,6 +49,21 @@ final class ToolkitTest extends TestCase
         }
     }
 
+    public function testHostDefaultsAreOptional(): void
+    {
+        self::assertNull(HostDefaults::rootPath());
+        self::assertNull(HostDefaults::varPath());
+        self::assertNull(HostDefaults::siteUrl());
+        self::assertNull(HostDefaults::environment());
+    }
+
+    public function testDefaultPathsRequireAConfiguredRoot(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('XOOPS_ROOT_PATH');
+        (new DefaultPathLocator())->basePath();
+    }
+
     public function testEnvironmentFallsBackToAppEnvThenProduction(): void
     {
         $original = getenv('APP_ENV');
@@ -60,6 +80,19 @@ final class ToolkitTest extends TestCase
             $_ENV = $env;
             $_SERVER = $server;
         }
+    }
+
+    public function testRedirectUsesAnExplicitSiteAndTheFacadeDoesNotTrustRequestDefaults(): void
+    {
+        $target = 'https://example.com/a';
+        self::assertSame($target, Redirect::onSiteTarget($target, siteUrl: 'https://example.com'));
+        self::assertSame('index.php', Url::onSiteTarget(Url::to('a')));
+        self::assertSame('news', Url::onSiteTarget('news'));
+    }
+
+    public function testLocalizedFileUsesAnExplicitFallbackDirectory(): void
+    {
+        self::assertSame(__FILE__, LocalizedFile::resolve(dirname(__DIR__), 'missing', basename(__FILE__), 'Standalone'));
     }
 
     public function testSanitizerUsesMemoryWithoutHostStorage(): void
