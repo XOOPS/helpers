@@ -199,6 +199,8 @@ prefix (default `xmf_`). An empty prefix makes the operation return `false` with
 deleting anything. Applications sharing APCu should use distinct, non-overlapping
 prefixes, for example `Cache::use(new XoopsCacheAdapter('site1_xmf_'))`.
 The native XOOPS and file backends still clear the whole store or cache directory.
+The file backend returns `false` if scanning or deleting an entry fails. It still
+attempts the remaining deletions, so some entries may already be gone.
 
 ### Tier 4 — Integration (XOOPS-specific)
 

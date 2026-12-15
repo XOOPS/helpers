@@ -52,6 +52,26 @@ final class FilesystemConformanceTest extends TestCase
         }
     }
 
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testResolversUseTheSameResolutionForTheCheckAndResult(): void
+    {
+        require_once __DIR__ . '/fixtures/filesystem-probe.php';
+        mkdir($this->dir . '/folder');
+        file_put_contents($this->dir . '/note.txt', 'ok');
+        $reads = [];
+        FilesystemProbe::$realpath = static function (string $path) use (&$reads): string|false {
+            $reads[] = basename($path);
+            return \realpath($path);
+        };
+
+        self::assertSame(realpath($this->dir . '/note.txt'), Filesystem::resolveFileWithin($this->dir, 'note.txt'));
+        self::assertSame(realpath($this->dir . '/folder'), Filesystem::resolveDirWithin($this->dir, 'folder'));
+        $counts = array_count_values($reads);
+        self::assertSame(1, $counts['note.txt']);
+        self::assertSame(1, $counts['folder']);
+    }
+
     #[TestWith(['src'])]
     #[TestWith(['src/child/new'])]
     #[TestWith(['.'])]
@@ -620,7 +640,10 @@ final class FilesystemConformanceTest extends TestCase
      * subfolder the copy is in back into it: the subfolder is the one the copy made, but
      * the folder around it is not, so the copy fails before the next file.
      */
-    public function testAnOnFileCallbackThatReplacesAnEnclosingFolderFailsTheCopy(): void
+    #[TestWith([false, 0775])]
+    #[TestWith([true, 0775])]
+    #[TestWith([true, 0555])]
+    public function testAnOnFileCallbackThatReplacesAnEnclosingFolderFailsTheCopy(bool $aboveRoot, int $mode): void
     {
         $this->requireFolderIdentities();
         mkdir($this->dir . '/src/sub', 0777, true);
@@ -628,7 +651,8 @@ final class FilesystemConformanceTest extends TestCase
         file_put_contents($this->dir . '/src/sub/b.txt', 'b');
         $out = $this->dir . DIRECTORY_SEPARATOR . 'out';
         $calls = 0;
-        $copied = Filesystem::copyDirectory($this->dir . '/src', $out, [
+        $copied = Filesystem::copyDirectory($this->dir . ($aboveRoot ? '/src/sub' : '/src'), $out . ($aboveRoot ? '/sub' : ''), [
+            'dirMode' => $mode,
             'onFile' => static function () use ($out, &$calls): void {
                 if ($calls++ === 0) {
                     rename($out, $out . '-old');
@@ -637,6 +661,9 @@ final class FilesystemConformanceTest extends TestCase
                 }
             },
         ]);
+        if (DIRECTORY_SEPARATOR === '/' && $mode === 0555) {
+            chmod($out . '/sub', 0700);
+        }
         self::assertFalse($copied);
         self::assertSame(1, $calls, 'no file is written after the replacement');
         self::assertSame(['a.txt'], array_values(array_diff(scandir($out . '/sub'), ['.', '..'])));

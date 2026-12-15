@@ -13,8 +13,18 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   honoring custom storage configured through `Path::use()`.
 - **`Provider\XoopsCacheAdapter::flush()`** deletes only keys with the adapter's literal
   prefix on APCu. An empty prefix returns `false` and leaves the cache untouched. Sites
-  sharing APCu need distinct, non-overlapping prefixes. Native XOOPS and file cache
-  clearing are unchanged.
+  sharing APCu need distinct, non-overlapping prefixes. The file backend now returns
+  `false` on a failed scan or deletion and continues after individual deletion failures,
+  even with a throwing warning handler. A failed write logs a generic message if
+  its temporary file cannot be removed. Native XOOPS clearing is unchanged.
+- **`Utility\Str::limitHtml()` and `limitHtmlWords()`** exclude script bodies from
+  the visible budget, count semicolonless numeric and legacy named references,
+  and close non-void HTML elements even after a trailing slash. The plain-text
+  fallback uses the same word boundaries and reference decoding.
+- **`Utility\Filesystem`** checks containment on the exact path returned by
+  `resolveFileWithin()` and `resolveDirWithin()`. When `copyDirectory()` creates
+  parents above the destination root, it now checks their identities after each
+  `onFile` callback before writing the next entry.
 
 ### Deprecated
 
@@ -28,8 +38,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 - **Cache lookup in one read** — `Contracts\CacheLookupInterface::lookup()` returns
   `['found' => bool, 'value' => mixed]`, so a stored `null` or `false` is told apart from a
-  miss with a single backend read. `Provider\ArrayCache` and `Provider\XoopsCacheAdapter`
-  implement it, and `Service\Cache::remember()` uses it when the configured adapter does.
+  miss in one read by `Provider\ArrayCache` and the base `Provider\XoopsCacheAdapter`.
+  Subclasses overriding `has()` can require multiple reads.
+  `Service\Cache::remember()` uses `lookup()` when the configured adapter implements it.
   Adapters that implement only `CacheInterface` work as before. `XoopsCacheAdapter` thus
   gains a public `lookup(string $key): array` method, which matters to subclasses: one that
   already declares an incompatible `lookup()` no longer loads. A subclass answers through
@@ -49,17 +60,19 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   copied; a directory whose mode cannot be set fails the copy. A directory another process
   creates meanwhile keeps its own mode, and so does one put in place of a created directory
   during the copy (which then fails). A created directory keeps a setgid bit inherited from
-  its parent. An `onFile` callback that moves away the folder the file went into, or one
-  around it, fails the copy before the next entry is written; a folder put in its place is
-  told by device and inode, or by being a link. On Windows, a directory link whose target
-  is inside the source is refused also when `skip` leaves that folder out.
+  its parent. After each `onFile` call, the copy checks the enclosing folders up to
+  the destination root before writing the next entry. It detects replacements by
+  device and inode or a link. On Windows, a directory link whose target is inside
+  the source is refused also when `skip` leaves that folder out.
 - **`Utility\Filesystem::moveDirectory()` options** — an optional third argument with
   `fileMode` and `dirMode`. A move always refuses links, whatever `links` says; `skip` and
   `onFile` throw `InvalidArgumentException`.
 - **`Utility\Filesystem::putAtomic()`** replaces a file with a string or the rest of a
   readable stream: the content is staged beside the destination (on POSIX in a new
   owner-only folder, so no other user can open it before it is published) and renamed into place, and
-  an existing regular file's permission bits (`mode & 0777`) are kept. Its folder path is
+  an existing regular file's permission bits (`mode & 0777`) are kept by default.
+  Replacement does not copy the original owner or ACL. The parent directory must
+  stay in place during the read or staged data may be left behind. Its folder path is
   followed one name at a time: a `..` returns to the folder before it, a link in any folder
   the path names is refused, a file on the way is no folder, and a Windows share or drive
   that cannot be found gives `false`. The file is renamed to that folder's absolute path, so
@@ -155,7 +168,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   through it: a symlink at the destination
   becomes a file, and other hard links to the old file keep the old content. The process
   must now be able to create entries in the file's folder: where it can write only the
-  existing file, `putJson()` returns `false` and the file is unchanged.
+  existing file, `putJson()` returns `false` and the file is unchanged. As with
+  `putAtomic()`, replacement does not copy the original owner or ACL.
 - **`Utility\Filesystem::copyDirectory()`** also refuses a destination that is an ancestor of
   the source (`false`, nothing written).
 - **`Utility\Filesystem::moveDirectory()`** refuses overlapping source and destination trees,
@@ -164,12 +178,12 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   old content.
 - **`Utility\Filesystem::secureDir()`** fails when a link holds the guard's name, and writes a
   new guard in full before it appears under its name (on POSIX, in a folder whose name ends
-  in `\`, not its namesake without it). An existing guard file is kept, as before. Where the filesystem has no hard links, a guard that another process writes at the
-  same moment can be replaced.
+  in `\`, not its namesake without it). An existing guard file is kept, as before.
+  If `link()` is unavailable or fails, a rename after a final absence check can
+  replace a guard another process publishes between the check and the rename.
 - **`Utility\Filesystem::mkdir()`** returns `true` when another process created the directory
-  first. Its warning is silenced with `@` only: an error handler that ignores `@` still
-  receives it and may throw, as in 1.1.4, and so may `secureDir()`, which creates its folder
-  the same way.
+  first. Both `mkdir()` and `secureDir()` handle native directory creation warnings
+  locally, including when the caller's error handler would throw.
 - **`Utility\HtmlBuilder::attributes()`** skips entries with an integer key, and an attribute
   name with a trailing newline is no longer accepted. **`HtmlBuilder::tag()`** uses the same
   name check: a tag name with a trailing newline now gives a `div`.

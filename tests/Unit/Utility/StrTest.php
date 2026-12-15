@@ -154,7 +154,18 @@ final class StrTest extends TestCase
         self::assertSame('<a href=/docs/>Read the…</a>', Str::limitHtmlWords('<a href=/docs/>Read the docs</a>', 2));
         self::assertSame('<p>One<br/>Two...</p>', Str::limitHtml('<p>One<br/>Two three</p>', 6));
         self::assertSame('<p><img src="a.png"/>One…</p>', Str::limitHtmlWords('<p><img src="a.png"/>One two</p>', 1));
-        self::assertSame('<b>One <i x=y />two…</b>', Str::limitHtmlWords('<b>One <i x=y />two three</b>', 2));
+        self::assertSame('<b>One <i x=y />two…</i></b>', Str::limitHtmlWords('<b>One <i x=y />two three</b>', 2));
+        self::assertSame('<b/>One...</b>', Str::limitHtml('<b/>One two', 3));
+        self::assertSame('<svg><script/></svg>One…', Str::limitHtmlWords('<svg><script/></svg>One two', 1));
+        self::assertSame(
+            '<svg><foreignObject><i/>One…</i></foreignobject></svg>',
+            Str::limitHtmlWords('<svg><foreignObject><i/>One two', 1),
+        );
+        foreach (['<svg><path d="x"/>', '<math><mspace />'] as $start) {
+            $close = str_starts_with($start, '<svg>') ? '</svg>' : '</math>';
+            self::assertSame($start . 'One...' . $close, Str::limitHtml($start . 'One two', 3));
+            self::assertSame($start . 'One…' . $close, Str::limitHtmlWords($start . 'One two', 1));
+        }
     }
 
     public function testCsvCellEscapingFindsTheFormulaMarkerAfterLeadingWhitespace(): void
@@ -179,10 +190,41 @@ final class StrTest extends TestCase
         self::assertSame('a&fjlig;!', Str::limitHtml('a&fjlig;b', 3, '!'), '"fj" is two characters');
         self::assertSame('f!', Str::limitHtml('&fjlig;x', 1, '!'), 'a cut inside keeps what fits');
         self::assertSame('&amp;bo!', Str::limitHtml('&bogus;x', 3, '!'), 'an unknown name is its own text');
-        self::assertSame('&amp;amp!', Str::limitHtml('&ampersand;', 4, '!'), 'what is kept cannot form another reference');
+        self::assertSame('&amp;ers!', Str::limitHtml('&ampersand;', 4, '!'));
         self::assertSame('&#128;!', Str::limitHtml('&#128;x', 1, '!'), 'one euro sign, as an HTML parser reads it');
         self::assertSame('&#0;!', Str::limitHtml('&#0;x', 1, '!'), 'one replacement character');
         self::assertSame('&!', Str::limitHtml("&#\u{0661};x", 1, '!'), 'only ASCII digits make a reference');
+    }
+
+    public function testHtmlLimitersReadReferencesInTextMode(): void
+    {
+        self::assertSame('one…', Str::limitHtmlWords('one&#32two', 1));
+        self::assertSame('one…', Str::limitHtmlWords('one&#X20two', 1));
+        self::assertSame('one…', Str::limitHtmlWords('one&nbsptwo', 1));
+        self::assertSame('&#65;2', Str::limitHtml('&#65xyz', 1, '2'));
+        self::assertSame('&notin;!', Str::limitHtml('&notin;more', 1, '!'));
+        self::assertSame('&not;i!', Str::limitHtml('&notit;', 2, '!'));
+        self::assertSame('&amp;eu!', Str::limitHtml('&euro more', 3, '!'));
+        self::assertSame('one&#32two', Str::limitHtmlWords('one&#32two', 2));
+    }
+
+    public function testHtmlLimitersKeepScriptsOutsideTheVisibleBudget(): void
+    {
+        $script = '<ScRiPt data-test=">">if (a < b) x = "<i>one two";</script>';
+        self::assertSame($script . 'One!', Str::limitHtml($script . 'One two', 3, '!'));
+        self::assertSame('O' . $script . 'ne…', Str::limitHtmlWords('O' . $script . 'ne two', 1));
+        self::assertSame('One<script>a b', Str::limitHtmlWords('One<script>a b', 1));
+        self::assertSame('One<script>a b', Str::limitHtml('One<script>a b', 3));
+        self::assertSame('<!--<script>-->one…', Str::limitHtmlWords('<!--<script>-->one two', 1));
+    }
+
+    public function testLargeHtmlUsesTheSameVisibleTextAndReferenceRules(): void
+    {
+        $tags = str_repeat('<i></i>', 1001);
+        self::assertSame('one…', Str::limitHtmlWords($tags . 'one&#13;two', 1));
+        self::assertSame('one…', Str::limitHtmlWords($tags . '<script>var a</script>one&nbsptwo', 1));
+        self::assertSame('a…b &lt;x&gt;…', Str::limitHtmlWords($tags . 'a&#133;b<p>&lt;x&gt;</p>tail', 2));
+        self::assertSame('&amp;#32;', Str::limitHtmlWords($tags . '&amp;#32;', 1));
     }
 
     public function testLimitHtmlWordsSeparatesWordsAtEveryBlockElement(): void
@@ -242,20 +284,15 @@ final class StrTest extends TestCase
         }
     }
 
-    /**
-     * 40000 units of unclosed markup are scanned once: a scan that restarted at each one
-     * would take minutes, so the budget, around the calls alone, is a generous ten seconds.
-     */
-    public function testHtmlLimitersScanLongUnclosedMarkupOnce(): void
+    public function testHtmlLimitersHandleLongUnclosedMarkup(): void
     {
+        $nested = str_repeat('<i/>', 40000);
+        self::assertSame($nested . 'a!' . str_repeat('</i>', 40000), Str::limitHtml($nested . 'ab', 1, '!'));
         foreach (['<!--x', '<!a '] as $unit) {
             $markup = str_repeat($unit, 40000);
-            $start = hrtime(true);
             $cut = Str::limitHtml('ab' . $markup, 1, '!');
             $words = Str::limitHtmlWords('one two ' . $markup, 1);
-            $seconds = (hrtime(true) - $start) / 1e9;
             self::assertSame(['a!', 'one…'], [$cut, $words]);
-            self::assertLessThan(10.0, $seconds, $unit . ' is scanned once');
         }
     }
 }

@@ -125,7 +125,8 @@ final class Filesystem
      *
      * Written through putAtomic(), so the process must be able to create entries in the
      * file's folder: where it can write only the existing file, the result is false and
-     * the file is unchanged.
+     * the file is unchanged. Replacement preserves permission bits but does not
+     * copy the original file's owner or access control list.
      *
      * @param string $path  File path
      * @param mixed  $data  Data to encode
@@ -241,9 +242,8 @@ final class Filesystem
      * Create a directory, optionally recursively.
      *
      * True when the directory exists afterwards, also when another process created it
-     * first. mkdir()'s warning for that case, or for a directory that cannot be created,
-     * is silenced with "@" only: an error handler that ignores "@" receives it, and if the
-     * handler throws, the exception leaves this method, as in 1.1.4.
+     * first. Native mkdir() warnings are handled locally, even when the caller's
+     * error handler would throw.
      */
     public static function mkdir(string $directory, int $mode = 0775, bool $recursive = true): bool
     {
@@ -366,9 +366,8 @@ final class Filesystem
      * written in full before it appears under its name (see publishNew()), so a reader
      * never sees half a guard.
      *
-     * The directory is created by mkdir(): under an error handler that ignores "@" and
-     * throws, a directory that cannot be created, or that another process creates at the
-     * same moment, ends the call with that exception, as in 1.1.4.
+     * Uses mkdir() for directory creation. A failed creation returns false unless
+     * another process created the directory first.
      */
     public static function secureDir(string $directory, int $mode = 0775): bool
     {
@@ -390,10 +389,9 @@ final class Filesystem
      *
      * The content goes to a temporary file in the same folder and is published with a hard
      * link, which, unlike rename(), fails when the name is taken, so a file another process
-     * published first is kept. Where the filesystem has no hard links (FAT, some network
-     * shares) the temporary file is renamed into place after a check that the name is free:
-     * a file another process publishes between that check and the rename is replaced. Either
-     * way the file appears complete or not at all.
+     * published first is kept. If link() is unavailable or fails for any reason, rename()
+     * is attempted only if the name still appears free. Another file published between
+     * that check and the rename can be replaced. The guard always appears complete.
      */
     private static function publishNew(string $path, string $content): bool
     {
@@ -521,9 +519,9 @@ final class Filesystem
      *              is set once that directory's entries are copied.
      *  - onFile:   callable(string $destinationFile): void, called after each file is written,
      *              so a caller can name the files a failed copy already wrote. A callback
-     *              that moves away the folder the file went into, or one around it, fails
-     *              the copy before the next entry is written (a folder put in its place is
-     *              told by device and inode, or by being a link).
+     *              that replaces a folder from the destination root down to the file, or
+     *              a parent created above that root, fails the copy before the next entry
+     *              is written when the change is detectable by device and inode or a link.
      *
      * @param array{links?: 'copy'|'fail', skip?: callable(string, bool): bool, fileMode?: int|null, dirMode?: int, onFile?: callable(string): void} $options
      *
@@ -734,16 +732,19 @@ final class Filesystem
         $umask = $options['umask'] === null ? null : $options['umask'] | umask();
         $mode = $umask === null ? $dirMode : $dirMode & ~$umask;
         $open = $umask !== null && DIRECTORY_SEPARATOR === '/' && ($mode & 0300) !== 0300;
+        $trackParents = $options['onFile'] !== null && $enclosing === [];
         $missingDirs = [];
-        for ($dir = $destination; $open && !is_dir($dir) && dirname($dir) !== $dir; $dir = dirname($dir)) {
-            $missingDirs[] = $dir;
+        if ($open || $trackParents) {
+            for ($dir = $destination; !is_dir($dir) && dirname($dir) !== $dir; $dir = dirname($dir)) {
+                $missingDirs[] = $dir;
+            }
         }
 
         $copied = true;
         $madeDirs = [];
         try {
             // The shallowest first: each is made inside a folder already opened.
-            foreach (array_reverse($missingDirs) as $dir) {
+            foreach ($open ? array_reverse($missingDirs) : [] as $dir) {
                 if (!$copied) {
                     break;
                 }
@@ -760,7 +761,14 @@ final class Filesystem
                     $copied = is_dir($dir);
                 }
             }
-            $copied = $copied && self::mkdir($destination, $mode) && is_dir($destination)
+            $copied = $copied && self::mkdir($destination, $mode) && is_dir($destination);
+            if ($copied && $trackParents) {
+                // copyEntries adds the destination itself. Include its newly created parents too.
+                foreach (array_slice($missingDirs, 1) as $parent) {
+                    $enclosing[] = [$parent, self::identity($parent)];
+                }
+            }
+            $copied = $copied
                 && self::copyEntries($source, $destination, $sourceIds, $created, $options, $selected, $enclosing);
         } finally {
             $restored = true;
@@ -1021,8 +1029,10 @@ final class Filesystem
      * Replace a local file with a string or the remaining bytes from a readable stream.
      * Stage beside the destination, on POSIX in a new owner-only folder (so no other user can
      * read the bytes before they are published). Preserve an existing regular file's permission bits
-     * (mode & 0777; setuid, setgid and sticky are not kept).
+     * (mode & 0777) unless $mode is supplied. Replacement does not copy the old file's
+     * owner, access control list, setuid, setgid or sticky bits.
      * The caller owns the input stream. Use a trusted local parent with no linked ancestors.
+     * Keep the parent in place throughout the read. Moving it can leave staged data behind.
      * A stream is read until feof() reports its end, so a transfer that a closed or reset
      * connection cut short can be published with only the bytes that arrived: check the length
      * or a hash of network input, or download it to a local file first.
@@ -1251,6 +1261,10 @@ final class Filesystem
 
     /**
      * Move (copy then delete) a directory.
+     *
+     * Keep the source stable until this returns. Changes made during the copy
+     * can be lost when the source is deleted. A failed copy leaves the source
+     * in place and may leave a partial destination.
      *
      * A source that is, or contains, a link or junction is refused
      * (false, nothing written): the copy recreates a directory link with its old target,
@@ -1795,10 +1809,11 @@ final class Filesystem
 
         $resolved = self::resolvePathRefusingDanglingLinks($path, true);
 
-        if ($resolved === null) {
-            return false;
-        }
+        return $resolved !== null && self::isResolvedWithin($resolved, $realRoot);
+    }
 
+    private static function isResolvedWithin(string $resolved, string $realRoot): bool
+    {
         $separators = DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/';
         $normRoot = rtrim(self::canonicalForm($realRoot), '/');
         $normTarget = rtrim(self::canonicalForm(rtrim($resolved, $separators)), '/');
@@ -1846,13 +1861,9 @@ final class Filesystem
         $separators = DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/';
         $candidate = rtrim($realRoot, $separators) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normRel);
 
-        if (!self::isWithin($candidate, $realRoot)) {
-            return null;
-        }
-
         $real = self::safeRealpath($candidate);
 
-        if ($real === false || !is_file($real)) {
+        if ($real === false || !self::isResolvedWithin($real, $realRoot) || !is_file($real)) {
             return null;
         }
 
@@ -1908,13 +1919,9 @@ final class Filesystem
         $separators = DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/';
         $candidate = rtrim($realRoot, $separators) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normRel);
 
-        if (!self::isWithin($candidate, $realRoot)) {
-            return null;
-        }
-
         $real = self::safeRealpath($candidate);
 
-        return $real !== false && is_dir($real) ? $real : null;
+        return $real !== false && self::isResolvedWithin($real, $realRoot) && is_dir($real) ? $real : null;
     }
 
     /**

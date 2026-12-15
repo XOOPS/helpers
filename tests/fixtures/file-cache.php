@@ -10,20 +10,62 @@ declare(strict_types=1);
  * Each operation uses a new adapter instance; the results print as a JSON list.
  */
 
+namespace Xoops\Helpers\Provider;
+
 require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
-use Xoops\Helpers\Provider\XoopsCacheAdapter;
+function glob(string $pattern, int $flags = 0): array|false
+{
+    return $GLOBALS['failScan'] ? false : \glob($pattern, $flags);
+}
+
+function rename(string $from, string $to): bool
+{
+    return $GLOBALS['failCleanup'] ? false : \rename($from, $to);
+}
+
+function unlink(string $path): bool
+{
+    return $GLOBALS['failCleanup'] ? false : \unlink($path);
+}
+
+function error_log(string $message): bool
+{
+    $GLOBALS['diagnostics'][] = $message;
+    return true;
+}
 
 $results = [];
+$diagnostics = [];
 
 foreach (json_decode($argv[1], true, 8, JSON_THROW_ON_ERROR) as $entry) {
     [$op, $key, $value] = $entry + [1 => '', 2 => null];
     $cache = new XoopsCacheAdapter();
+    $failCleanup = $op === 'failCleanup';
+    if ($op === 'flush' || $failCleanup) {
+        $failScan = $key === 'failScan';
+        $strict = static function (int $level, string $message): never {
+            throw new \ErrorException($message, 0, $level);
+        };
+        set_error_handler($strict);
+        try {
+            $results[] = $failCleanup ? $cache->set($key, $value) : $cache->flush();
+            if ($failCleanup) {
+                $results[] = $diagnostics;
+            }
+        } finally {
+            if (set_error_handler($strict) !== $strict) {
+                throw new \RuntimeException('Cache operation did not restore the caller’s error handler.');
+            }
+            restore_error_handler();
+            restore_error_handler();
+        }
+        continue;
+    }
     $results[] = match ($op) {
         'set' => $cache->set($key, $value),
         'get' => $cache->get($key),
         'forget' => $cache->forget($key),
-        'flush' => $cache->flush(),
     };
 }
 
