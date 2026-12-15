@@ -27,6 +27,11 @@ if (proc_close($git) !== 0 || $paths === false || !str_ends_with($paths, "\0")) 
 
 $files = explode("\0", substr($paths, 0, -1));
 $errors = [];
+$gpl = '(?:GNU\h+)?(?:[AL]?GPL|(?:Lesser\h+|Affero\h+)?General\h+Public\h+License)';
+$version = '[-,\h]*(?:version\h*|v)?\d+(?:\.\d+)?(?:[-\h]+or[-\h]+later|-only|\+)?';
+$licenseUrl = '\(?https?://(?:www\.)?gnu\.org/licenses/\S+\)?';
+$grant = '(?:License\h*:|(?:This (?:file|program|software) is )?(?:licensed|distributed) under)';
+
 foreach ($files as $file) {
     $source = file_get_contents($file);
     if ($source === false) {
@@ -46,7 +51,8 @@ foreach ($files as $file) {
             $header ??= $token->text;
         }
         if ($token->is([T_COMMENT, T_DOC_COMMENT])) {
-            $comments .= $token->text . "\n";
+            // Strip comment markers so declarations can be matched at the start of a line.
+            $comments .= preg_replace(['~\*/$~', '~^\h*(?://+|#|/?\*+)\h*~m'], '', $token->text) . "\n";
         }
     }
 
@@ -55,12 +61,16 @@ foreach ($files as $file) {
         'license' => 'MIT (https://opensource.org/license/mit)',
     ] as $tag => $notice) {
         $pattern = '/^\h*\*\h+@' . $tag . '\h+' . preg_quote($notice, '/') . '\h*\r?$/m';
-        if (!preg_match($pattern, $header ?? '') || preg_match_all('/@' . $tag . '\b/i', $comments) !== 1) {
+        if (!preg_match($pattern, $header ?? '') || preg_match_all('/^\h*@' . $tag . '\b/im', $comments) !== 1) {
             $errors[] = "$file needs exactly one @$tag $notice in its first docblock";
         }
     }
-    if (preg_match('/\b[AL]?GPL(?:v?\d+)?\b|General Public License|gnu\.org\/licenses/i', $comments)
-        || preg_match('/SPDX-License-Identifier:(?!\h*MIT\h*(?:\*\/)?\h*\r?$)/im', $comments)
+
+    // A standalone license name or grant is a notice. Prose may discuss other licenses.
+    if (
+        preg_match('/^\h*SPDX-License-Identifier\h*:(?!\h*MIT\h*\r?$)/im', $comments)
+        || preg_match('~^\h*' . $grant . '\h*(?:the (?:terms of the )?)?' . $gpl . '(?:\b|v?\d)~im', $comments)
+        || preg_match('~^\h*' . $gpl . '(?:' . $version . ')?\h*(?:' . $licenseUrl . ')?\.?\h*\r?$~im', $comments)
     ) {
         $errors[] = "$file contains an obsolete or conflicting license notice";
     }

@@ -112,6 +112,27 @@ jobs:
       - run: composer install --prefer-dist --no-interaction --no-progress
       - name: Verify PHP copyright and license notices
         run: php tests/check-licenses.php
+      - name: Distinguish explanatory comments from conflicting notices
+        shell: bash
+        run: |
+          probe="$(mktemp -d)"
+          git init -q "$probe"
+          mkdir "$probe/tests"
+          cp tests/check-licenses.php "$probe/tests/"
+          cp src/Utility/Arr.php "$probe/example.php"
+          cd "$probe"
+          git add example.php
+          echo '// Earlier releases used GPL. Example: SPDX-License-Identifier: Apache-2.0' >> example.php
+          php tests/check-licenses.php
+          for notice in 'GNU GPLv2' 'SPDX-License-Identifier: Apache-2.0'; do
+            git show :example.php > example.php
+            echo "/* $notice */" >> example.php
+            if php tests/check-licenses.php 2> errors; then
+              echo "Accepted conflicting notice: $notice"
+              exit 1
+            fi
+            grep -F 'example.php contains an obsolete or conflicting license notice' errors
+          done
       - run: composer architecture -- --no-progress
 
   performance:
