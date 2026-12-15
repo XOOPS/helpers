@@ -8,6 +8,10 @@ declare(strict_types=1);
  *
  * Usage: php file-cache.php '[["set","k","v"],["get","k"]]'
  * Each operation uses a new adapter instance; the results print as a JSON list.
+ *
+ * @copyright 2000-2026 XOOPS Project (https://xoops.org/)
+ * @license   MIT (https://opensource.org/license/mit)
+ * @author    XOOPS Development Team
  */
 
 namespace Xoops\Helpers\Provider;

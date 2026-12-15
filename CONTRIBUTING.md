@@ -29,6 +29,7 @@ composer analyse
 
 ## Pull requests
 
+- Contributions are accepted under the project's [MIT License](LICENSE).
 - Explain the problem, the approach, and any compatibility impact.
 - Link related issues when available.
 - Call out BC breaks explicitly.
