@@ -18,11 +18,13 @@ receives maintenance fixes.
    Helpers 1.x. Check bundled copies as well as the root manifest. Keep
    XOOPS 2.7 on 1.x. See the [consumer upgrade checks](docs/compatibility.md)
    for a joint update when both packages are installed.
-4. Preview resolution with `composer require "xoops/helpers:2.0.x-dev" --dry-run`.
-   If the changes are acceptable, repeat without `--dry-run` in the test project.
-   Inspect the lockfile and run `composer check-platform-reqs`. The alias follows
-   `master`. Use `^2.0` for stable deployments once 2.0.0 ships. Never alias
-   2.0 as 1.x to bypass a conflict.
+4. For a Helpers-only update in the test project, run
+   `composer require "xoops/helpers:2.0.x-dev" --no-install --no-scripts --no-plugins`.
+   The alias follows `master`. Review the manifest, lockfile and full commit
+   shown by `composer show --locked xoops/helpers`. Install the reviewed
+   lockfile with `composer install` and run `composer check-platform-reqs`.
+   Use `^2.0` for stable deployments once 2.0.0 ships. Never alias 2.0 as
+   1.x to bypass a conflict.
 
 ## Public API
 

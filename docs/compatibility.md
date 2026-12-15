@@ -10,17 +10,24 @@ version or explicitly select the RC in a test installation.
 ## Upgrade both consumers together
 
 ModuleTools v1.8.0 and SmartyExtensions v2.0.0-RC1 each require Helpers
-`^1.2`. If your application uses both packages, save its manifest and lockfile
-and preview the joint update in a disposable copy.
+`^1.2`. If your application uses both packages, save its manifest and lockfile.
+In a disposable copy, write a candidate lockfile without installing packages.
 
 ```sh
-composer require "xoops/helpers:2.0.x-dev" "xoops/moduletools:1.8.1" "xoops/smartyextensions:2.0.0-RC2" --with-all-dependencies --dry-run
+composer require "xoops/helpers:2.0.x-dev" "xoops/moduletools:1.8.1" "xoops/smartyextensions:2.0.0-RC2" --with-all-dependencies --no-install --no-scripts --no-plugins
+composer show --locked xoops/helpers
 ```
 
-This command can also update shared dependencies. Review all proposed changes
-before repeating it without `--dry-run`. If the application bundles either
-package, check its local `composer.json` and the root `path` repositories.
-An older bundled package can still block the update.
+Review both file changes, including shared dependencies and the full Helpers
+commit shown by Composer. If you ran a dry run earlier, check that the
+locked commit matches the one you reviewed. If it changed, review the new
+revision before proceeding. Run `composer install` with the approved lockfile,
+then `composer check-platform-reqs`. Repeating `composer require` can select
+a newer preview.
+
+If the application bundles either package, check its local `composer.json`
+and the root `path` repositories. An older bundled package can still block
+the update.
 
 ## What we tested
 
