@@ -36,18 +36,27 @@ final class XoopsCacheAdapterTest extends TestCase
             self::markTestSkipped('Requires APCu with apc.enable_cli=1.');
         }
         self::assertFalse(class_exists('XoopsCache', false));
-        $cache = new XoopsCacheAdapter('site.1~');
-        self::assertTrue($cache->set('one', 1));
-        self::assertTrue($cache->set('two', 2));
-        self::assertTrue(apcu_store('siteX1~one', 3));
-        self::assertTrue(apcu_store('other-site.1~one', 4));
+        $id = bin2hex(random_bytes(8));
+        $prefix = $id . 'site.1~';
+        $similar = $id . 'siteX1~one';
+        $embedded = 'other-' . $prefix . 'one';
+        $cache = new XoopsCacheAdapter($prefix);
 
-        self::assertTrue($cache->flush());
-        self::assertFalse(apcu_exists('site.1~one'));
-        self::assertFalse(apcu_exists('site.1~two'));
-        self::assertFalse((new XoopsCacheAdapter(''))->flush());
-        self::assertSame(3, apcu_fetch('siteX1~one'));
-        self::assertSame(4, apcu_fetch('other-site.1~one'));
+        try {
+            self::assertTrue($cache->set('one', 1));
+            self::assertTrue($cache->set('two', 2));
+            self::assertTrue(apcu_store($similar, 3));
+            self::assertTrue(apcu_store($embedded, 4));
+
+            self::assertTrue($cache->flush());
+            self::assertFalse(apcu_exists($prefix . 'one'));
+            self::assertFalse(apcu_exists($prefix . 'two'));
+            self::assertFalse((new XoopsCacheAdapter(''))->flush());
+            self::assertSame(3, apcu_fetch($similar));
+            self::assertSame(4, apcu_fetch($embedded));
+        } finally {
+            apcu_delete([$prefix . 'one', $prefix . 'two', $similar, $embedded]);
+        }
     }
 
     #[RunInSeparateProcess]

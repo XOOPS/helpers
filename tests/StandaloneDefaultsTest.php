@@ -54,16 +54,51 @@ final class StandaloneDefaultsTest extends TestCase
         }
 
         $result = $this->withoutBootstrap(<<<'PHP'
+            use Xoops\Helpers\Provider\DefaultPathLocator;
             use Xoops\Helpers\Service\HtmlSanitizer;
+            use Xoops\Helpers\Service\Path;
 
             // Confine any attempted writes by the old implementation to the test root.
             define('XOOPS_VAR_PATH', $argv[2]);
             $html = HtmlSanitizer::purify('<p>safe</p><script>bad()</script>');
-            echo json_encode([$html, HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl')]);
+            $default = HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl');
+
+            Path::use(new class extends DefaultPathLocator {});
+            HtmlSanitizer::flush();
+            $inherited = HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl');
+            echo json_encode([$html, $default, $inherited]);
             PHP);
 
-        self::assertSame(['<p>safe</p>', null], $result);
+        self::assertSame(['<p>safe</p>', null, null], $result);
         self::assertDirectoryDoesNotExist(XOOPS_ROOT_PATH . '/standalone');
+    }
+
+    public function testSanitizerUsesCustomStorageWithoutARoot(): void
+    {
+        if (!HtmlSanitizer::isAvailable()) {
+            self::markTestSkipped('Requires HTMLPurifier.');
+        }
+
+        $result = $this->withoutBootstrap(<<<'PHP'
+            use Xoops\Helpers\Provider\DefaultPathLocator;
+            use Xoops\Helpers\Service\HtmlSanitizer;
+            use Xoops\Helpers\Service\Path;
+
+            Path::use(new class($argv[2] . '-custom') extends DefaultPathLocator {
+                public function __construct(private string $dir) {}
+
+                public function storagePath(string $path = ''): string
+                {
+                    return $this->dir . '/' . $path;
+                }
+            });
+            $html = HtmlSanitizer::purify('<p>safe</p>');
+            echo json_encode([$html, HtmlSanitizer::purifier()->config->get('Cache.SerializerPath')]);
+            PHP);
+
+        $dir = XOOPS_ROOT_PATH . '/standalone-custom/caches/htmlpurifier';
+        self::assertSame(['<p>safe</p>', $dir], $result);
+        self::assertDirectoryExists($dir);
     }
 
     private function withoutBootstrap(string $script): mixed

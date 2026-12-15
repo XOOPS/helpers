@@ -138,14 +138,15 @@ final class HtmlSanitizer
      */
     private static function cacheDir(): string
     {
-        if (!\defined('XOOPS_ROOT_PATH')) {
+        $hasRoot = \defined('XOOPS_ROOT_PATH');
+        if (!$hasRoot && !Path::hasCustomStorage()) {
             return '';
         }
 
         try {
             $dir = Path::storage('caches/htmlpurifier');
         } catch (\Throwable $e) {
-            $dir = \defined('XOOPS_VAR_PATH') ? XOOPS_VAR_PATH . '/caches/htmlpurifier' : '';
+            $dir = $hasRoot && \defined('XOOPS_VAR_PATH') ? XOOPS_VAR_PATH . '/caches/htmlpurifier' : '';
         }
         if ('' === $dir || !Filesystem::secureDir($dir) || !is_writable($dir)) {
             return '';

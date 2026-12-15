@@ -175,9 +175,10 @@ if (null === $safe) {
 }
 ```
 
-With `XOOPS_ROOT_PATH` defined, it resolves the definition-cache directory through
-`Path::storage('caches/htmlpurifier')`. Without that constant or a writable directory,
-it rebuilds definitions in memory by default.
+With `XOOPS_ROOT_PATH` defined or a custom storage locator configured via `Path::use()`,
+the sanitizer uses `Path::storage('caches/htmlpurifier')` for writable cache storage.
+Otherwise it rebuilds definitions in memory. If you change locators after the first
+call, use `HtmlSanitizer::flush()` to discard the memoized purifier instances.
 
 Outside XOOPS, configure a locator with `Path::use()` before requesting root-based paths.
 In 1.2.1, the first use of an undefined `XOOPS_ROOT_PATH` by `DefaultPathLocator` emits

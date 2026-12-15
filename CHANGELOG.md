@@ -9,7 +9,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 ### Fixed
 
 - **`Service\HtmlSanitizer`** uses in-memory definitions by default when `XOOPS_ROOT_PATH`
-  is undefined. It no longer attempts to create `/xoops_data/caches/htmlpurifier` in that case.
+  is undefined. It skips the default `/xoops_data/caches/htmlpurifier` path while
+  honoring custom storage configured through `Path::use()`.
 - **`Provider\XoopsCacheAdapter::flush()`** deletes only keys with the adapter's literal
   prefix on APCu. An empty prefix returns `false` and leaves the cache untouched. Sites
   sharing APCu need distinct, non-overlapping prefixes. Native XOOPS and file cache
