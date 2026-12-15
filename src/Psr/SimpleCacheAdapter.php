@@ -84,7 +84,8 @@ final class SimpleCacheAdapter implements CacheInterface
      * Validate the whole input before changing the store, including one-shot iterators.
      *
      * @param iterable<mixed> $keys
-     * @return list<string>
+     * @return string[]
+     * @phpstan-return list<string>
      */
     private static function keys(iterable $keys): array
     {

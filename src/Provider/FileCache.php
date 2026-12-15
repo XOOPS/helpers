@@ -43,8 +43,8 @@ final class FileCache implements CacheLookupInterface
      * Discard it and restore even a caller's throwing handler.
      *
      * @template T
-     * @param \Closure(): T $operation
-     * @return T|null
+     * @phpstan-param \Closure(): T $operation
+     * @phpstan-return T|null
      */
     private static function attempt(\Closure $operation): mixed
     {
@@ -176,7 +176,7 @@ final class FileCache implements CacheLookupInterface
         return !is_link($this->directory) && !file_exists($this->directory);
     }
 
-    /** @param list<string> $files */
+    /** @param string[] $files */
     private function deleteEntries(array $files): bool
     {
         $pattern = '/^' . $this->scope . '[a-f0-9]{64}\.cache$/D';

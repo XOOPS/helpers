@@ -12,9 +12,14 @@ declare(strict_types=1);
 
 namespace Xoops\Helpers\Provider;
 
-/** @internal Shared operations for stores that implement lookup() and set(). */
+/** @internal Shared operations for cache providers. */
 trait CacheOperations
 {
+    /** @return array{found: bool, value: mixed} */
+    abstract public function lookup(string $key): array;
+
+    abstract public function set(string $key, mixed $value, int $ttl = 3600): bool;
+
     public function get(string $key): mixed
     {
         return $this->lookup($key)['value'];
