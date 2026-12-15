@@ -36,6 +36,9 @@
         }
     },
     "extra": {
+        "branch-alias": {
+            "dev-master": "2.0.x-dev"
+        },
         "xoops-helpers": {
             "global-functions": false
         }
