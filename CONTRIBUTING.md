@@ -32,9 +32,10 @@ reads and literal host names such as `defined('XOOPS_URL')`. It cannot
 resolve arbitrary names assembled at runtime. Avoid new host reads in the
 toolkit. [Issue #36](https://github.com/XOOPS/helpers/issues/36) will move
 the existing reads in `Environment` and `HtmlSanitizer` into
-`Support\HostDefaults`. Introduce the exception alongside that class and
-limit it to reads of `XOOPS_ROOT_PATH`, `XOOPS_VAR_PATH`, `XOOPS_URL` and
-`XOOPS_ENVIRONMENT`.
+`Support\HostDefaults`. The rule reserves one constant per method in that
+class. Only `rootPath()`, `varPath()`, `siteUrl()` and `environment()` may
+read `XOOPS_ROOT_PATH`, `XOOPS_VAR_PATH`, `XOOPS_URL` and `XOOPS_ENVIRONMENT`
+respectively.
 
 ## Coding expectations
 

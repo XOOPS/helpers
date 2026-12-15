@@ -21,5 +21,9 @@ function hostSymbols(): array
         constant('XOOPS_URL'),          // @phpstan-ignore helpers.hostRead (dynamic read)
         XOOPS_URL,                      // @phpstan-ignore helpers.hostRead (direct read)
         define('XOOPS_URL', 'example'), // @phpstan-ignore helpers.hostSymbol (definition)
+        'Xoops\Helpers\Service\Cache',                  // @phpstan-ignore helpers.hostSymbol (host facade)
+        '\Xoops\Helpers\Contracts\PathLocatorInterface', // @phpstan-ignore helpers.hostSymbol (host contract)
+        'XoopsCache',                                   // @phpstan-ignore helpers.hostSymbol (global host class)
+        'Xoops\Helpers\Utility\Environment',             // Allowed toolkit class.
     ];
 }

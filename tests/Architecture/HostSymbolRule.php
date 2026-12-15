@@ -15,6 +15,7 @@ namespace Xoops\Helpers\Tests\Architecture;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\FunctionReflection;
@@ -29,7 +30,12 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class HostSymbolRule implements Rule
 {
-    private const APPROVED_READS = ['XOOPS_ROOT_PATH', 'XOOPS_VAR_PATH', 'XOOPS_URL', 'XOOPS_ENVIRONMENT'];
+    private const APPROVED_READS = [
+        'XOOPS_ROOT_PATH' => 'rootPath',
+        'XOOPS_VAR_PATH' => 'varPath',
+        'XOOPS_URL' => 'siteUrl',
+        'XOOPS_ENVIRONMENT' => 'environment',
+    ];
 
     public function getNodeType(): string
     {
@@ -52,8 +58,15 @@ final class HostSymbolRule implements Rule
             return [];
         }
 
-        if (in_array($symbol, self::APPROVED_READS, true) && $this->isRead($node, $scope)) {
+        if (isset(self::APPROVED_READS[$symbol]) && $this->isRead($node, $scope)) {
             $location = $scope->getFunctionName() ?? 'file scope';
+            if ($path === 'src/Support/HostDefaults.php'
+                && $location === self::APPROVED_READS[$symbol]
+                && $scope->resolveName(new Name('self')) === 'Xoops\Helpers\Support\HostDefaults'
+            ) {
+                return [];
+            }
+
             return [RuleErrorBuilder::message("Host constant {$symbol} read in {$location}.")
                 ->identifier('helpers.hostRead')->build()];
         }
