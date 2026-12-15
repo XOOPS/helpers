@@ -372,7 +372,9 @@ $hasTemplate = Config::has('news.custom_template');
 $allConfig = Config::all('news');
 ```
 
-Use `Config::reload($module)` to invalidate cached settings and load them again.
+`Config::reload($module)` clears the in-memory settings and attempts to delete
+the shared entry before reading again. If deletion fails, the old settings
+can return. [Verify the refresh and isolate the cache if needed](xoops.md#switching-configuration-sources).
 
 ---
 
