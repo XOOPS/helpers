@@ -22,8 +22,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   and legacy named references. Closing a parent also closes its children.
   A trailing slash leaves non-void HTML elements open. The plain-text fallback
   uses the same word boundaries and reference decoding. Long comments no longer
-  hide following text. A PCRE scan failure throws `RuntimeException` to prevent
-  a partial result from appearing complete.
+  hide following text. A failed scan throws `UnexpectedValueException` with the
+  PCRE error code to prevent a partial result from appearing complete.
 - **`Utility\Filesystem`** checks containment on the exact path returned by
   `resolveFileWithin()` and `resolveDirWithin()`. When `copyDirectory()` creates
   parents above the destination root, it now checks their identities after each

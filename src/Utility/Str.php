@@ -405,7 +405,7 @@ final class Str
      * "&bogus;" its seven); a cut inside one keeps the escaped characters that fit. Invalid
      * UTF-8 is replaced first (mb_scrub()), so it cannot stop the truncation.
      *
-     * @throws \RuntimeException If PCRE cannot scan the fragment
+     * @throws \UnexpectedValueException If PCRE cannot scan the fragment, with its error code
      */
     public static function limitHtml(string $value, int $limit = 100, string $end = '...'): string
     {
@@ -454,7 +454,7 @@ final class Str
      * not contribute visible text. Above MAX_HTML_TAGS, return escaped plain text
      * with the same word boundaries. Neither limiter sanitizes HTML.
      *
-     * @throws \RuntimeException If PCRE cannot scan the fragment
+     * @throws \UnexpectedValueException If PCRE cannot scan the fragment, with its error code
      */
     public static function limitHtmlWords(string $value, int $words = 80, string $end = '…'): string
     {
@@ -591,7 +591,7 @@ final class Str
     private static function htmlScan(string $pattern, string $value, int $offset): array
     {
         if (preg_match($pattern, $value, $matches, PREG_OFFSET_CAPTURE, $offset) === false) {
-            throw new \RuntimeException('HTML tokenization failed: ' . preg_last_error_msg());
+            throw new \UnexpectedValueException('HTML tokenization failed: ' . preg_last_error_msg(), preg_last_error());
         }
 
         return $matches;

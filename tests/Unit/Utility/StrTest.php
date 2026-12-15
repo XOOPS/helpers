@@ -333,7 +333,8 @@ final class StrTest extends TestCase
     public function testHtmlScanFailureCannotLookLikeCompleteText(): void
     {
         $input = str_repeat('<i></i>', 1001) . 'One two';
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionCode(PREG_BACKTRACK_LIMIT_ERROR);
         $this->expectExceptionMessage('HTML tokenization failed');
         $previous = ini_set('pcre.backtrack_limit', '0');
         try {
