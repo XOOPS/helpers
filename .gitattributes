@@ -25,7 +25,9 @@
 .editorconfig export-ignore
 .scrutinizer.yml export-ignore
 phpunit.xml       export-ignore
+phpunit.standalone.xml export-ignore
 phpstan.neon      export-ignore
+phpstan.architecture.neon export-ignore
 stubs/            export-ignore
 qodana.yaml export-ignore
 renovate.json export-ignore

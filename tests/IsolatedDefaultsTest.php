@@ -15,7 +15,7 @@ namespace Xoops\Helpers\Tests;
 use PHPUnit\Framework\TestCase;
 use Xoops\Helpers\Service\HtmlSanitizer;
 
-final class StandaloneDefaultsTest extends TestCase
+final class IsolatedDefaultsTest extends TestCase
 {
     public function testMissingRootIsDeprecatedOnceAndKeepsLegacyPaths(): void
     {
