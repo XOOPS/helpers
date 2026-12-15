@@ -17,6 +17,8 @@ receives maintenance fixes.
    ^1.2. Both exclude 2.0. Keep sites with a 1.x constraint, including XOOPS
    2.7 projects requiring ^1.1, on 1.x until the application and all its
    packages support 2.0. Check bundled packages as well as the root manifest.
+   See the [consumer test results](docs/compatibility.md) for the versions
+   tested and how to repeat the checks.
 4. Preview resolution with `composer require "xoops/helpers:2.0.x-dev" --dry-run`.
    If the changes are acceptable, repeat without `--dry-run` in the test project.
    Inspect the lockfile and run `composer check-platform-reqs`. The alias follows
