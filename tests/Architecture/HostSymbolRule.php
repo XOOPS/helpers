@@ -53,10 +53,6 @@ final class HostSymbolRule implements Rule
         }
 
         if (in_array($symbol, self::APPROVED_READS, true) && $this->isRead($node, $scope)) {
-            if ($path === 'src/Support/HostDefaults.php') {
-                return [];
-            }
-
             $location = $scope->getFunctionName() ?? 'file scope';
             return [RuleErrorBuilder::message("Host constant {$symbol} read in {$location}.")
                 ->identifier('helpers.hostRead')->build()];
