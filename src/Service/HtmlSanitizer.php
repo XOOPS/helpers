@@ -103,7 +103,7 @@ final class HtmlSanitizer
         }
         // The host can finish bootstrapping after the first call.
         $cacheDir = self::cacheDir();
-        $key = md5(serialize([$cacheDir, $config]));
+        $key = serialize([$cacheDir, $config]);
         if (isset(self::$purifiers[$key])) {
             return self::$purifiers[$key];
         }
