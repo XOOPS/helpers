@@ -159,16 +159,19 @@ class XoopsCacheAdapter implements CacheLookupInterface
             return \XoopsCache::getInstance()->clear();
         }
 
-        if ($this->apcuAvailable()) {
-            if ($this->prefix === '' || !class_exists(\APCUIterator::class, false)) {
-                return false;
-            }
-            $pattern = '~^' . preg_quote($this->prefix, '~') . '~';
+        return $this->apcuAvailable() ? $this->apcuFlush() : $this->fileFlush();
+    }
 
-            return apcu_delete(new \APCUIterator($pattern, APC_ITER_KEY)) === true;
+    private function apcuFlush(): bool
+    {
+        if ($this->prefix === '' || !class_exists(\APCUIterator::class, false)) {
+            return false;
         }
 
-        return $this->fileFlush();
+        $pattern = '~^' . preg_quote($this->prefix, '~') . '~';
+
+        // APCu returns a boolean for iterators and a list of failed keys for arrays.
+        return apcu_delete(new \APCUIterator($pattern, APC_ITER_KEY)) === true;
     }
 
     /**
