@@ -15,10 +15,14 @@ namespace Xoops\Helpers\Utility;
 /** Validate navigation and redirect targets without depending on a host. */
 final class Redirect
 {
+    /** ASCII control characters and backslashes are invalid in every target. */
+    private const INVALID_CHARACTERS = '/[\x00-\x1f\x7f\\\\]/';
+
     public static function isLocalPath(string $path): bool
     {
         return $path !== '' && ltrim($path) === $path && !str_starts_with($path, '//')
-            && !str_contains($path, '\\') && !preg_match('/[\x00-\x1f\x7f]|^[a-z][a-z0-9+.-]*:/i', $path);
+            && preg_match(self::INVALID_CHARACTERS, $path) === 0
+            && preg_match('/^[a-z][a-z0-9+.-]*:/i', $path) === 0;
     }
 
     public static function localPath(string $path, string $fallback = 'index.php'): string
@@ -36,7 +40,7 @@ final class Redirect
      */
     public static function navigationTarget(string $url, string $fallback = 'index.php'): string
     {
-        if (!str_contains($url, '\\') && !preg_match('/[\x00-\x1f\x7f]/', $url) && Str::isHttpUrl($url)) {
+        if (preg_match(self::INVALID_CHARACTERS, $url) === 0 && Str::isHttpUrl($url)) {
             return $url;
         }
         return self::localPath($url, $fallback);
@@ -54,7 +58,7 @@ final class Redirect
             return self::localPath('', $fallback);
         }
         if ($siteUrl !== '' && !self::isLocalPath($target)
-            && preg_match('/[\x00-\x1F\x7F]|\\\\/', $target) !== 1
+            && preg_match(self::INVALID_CHARACTERS, $target) === 0
         ) {
             // Keep the authority intact (including any explicit port) and userinfo out.
             $absolute = '~\A(https?://[^/?#@]+)(/[^?#]*)?(?:[?#]|\z)~i';

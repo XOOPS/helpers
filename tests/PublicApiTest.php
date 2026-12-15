@@ -102,6 +102,8 @@ final class PublicApiTest extends TestCase
             'https://example.test/Site-old' => false,
             'https://example.test:8443/Site' => false,
             'https://user@example.test/Site' => false,
+            'https://example.test/Site/a\\b' => false,
+            "https://example.test/Site/a\nb" => false,
             'https://example.test/Site/..%2fother' => false,
             'https://example.test/Site/..%2Fother' => false,
             'https://example.test/Site/..%5cother' => false,
