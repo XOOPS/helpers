@@ -6,28 +6,36 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [2.0.0] — Unreleased
 
+See the [upgrade guide](UPGRADE-2.0.md) for dependency checks, storage
+configuration, cache invalidation and rollback from the preview.
+
 ### Added
 
 - Composer loads all 31 functions in `Xoops\Helpers`. The optional global wrappers
-  keep their signatures and defer to existing global functions.
+  keep their signatures and skip names already defined by the application.
 - Standalone `FileCache` and `ApcuCache` providers and a PSR-16 adapter for
   `ArrayCache` and `ApcuCache`. File and native caches retain restricted object reads.
 - `Date::useClock()` accepts PSR-20 clocks. Existing date providers remain compatible.
-  Composer now requires `psr/clock` ^1.0 and `psr/simple-cache` ^3.0.
-
+  `DateTimeProviderInterface` now extends PSR-20's `ClockInterface`.
 - `Utility\Redirect` and `Utility\LocalizedFile` provide standalone versions
   of the redirect and language-file helpers. The existing facade signatures remain available.
 - `HtmlSanitizer::useCacheDirectory()` sets the definition cache directory.
   Pass `null` to restore automatic detection or an empty string for in-memory definitions.
+- Guides for [standalone applications](docs/standalone.md) and
+  [XOOPS modules](docs/xoops.md) include installation and configuration examples.
 
 ### Changed
 
+- Composer now requires `psr/clock` ^1.0 and `psr/simple-cache` ^3.0.
+  PHP 8.2 and `ext-mbstring` remain the minimum platform requirements.
 - Native and file cache keys now separate prefixes from keys. Both stores
   start cold after upgrading. File flush is scoped to one prefix. Native
   XOOPS flush still clears the entire store.
-
+- File caching requires a private directory. On POSIX use mode `0700`
+  and the PHP process owner. An empty APCu prefix now disables all access.
 - Default paths that need a missing or empty installation root now throw
   `LogicException`. Independent storage and upload paths remain usable.
+  Configuration file lookup skips empty root and storage paths.
 - Custom `Path::use()` locators no longer configure the sanitizer implicitly.
   Pass `Path::storage('caches/htmlpurifier')` to `HtmlSanitizer::useCacheDirectory()`
   after setting the locator.

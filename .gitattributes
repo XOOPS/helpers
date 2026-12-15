@@ -31,6 +31,7 @@
 /CONTRIBUTING.md           export-ignore
 /SECURITY.md               export-ignore
 /SUPPORT.md                export-ignore
+/UPGRADE-2.0.md            export-ignore
 /phpstan.architecture.neon export-ignore
 /phpstan.neon              export-ignore
 /phpunit.standalone.xml    export-ignore

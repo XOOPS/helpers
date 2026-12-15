@@ -1,6 +1,10 @@
 # XOOPS Helpers: The Developer's Toolkit
 
-## Stop Writing Boilerplate. Start Building Features.
+For plain PHP, Laravel or Symfony, start with [standalone use](standalone.md).
+For existing sites, check the [2.0 upgrade guide](../UPGRADE-2.0.md).
+These fragments assume the XOOPS bootstrap has run and the surrounding module supplies the data.
+
+## Module links, paths and HTML
 
 Every XOOPS module developer knows the drill. You need a URL to a module page:
 
@@ -24,14 +28,12 @@ You need to safely output a user-provided value in an HTML attribute:
 
 ```php
 // banners.php:204
-htmlspecialchars($xoopsConfig['sitename'], ENT_QUOTES | ENT_HTML5, 'UTF-8')
-htmlspecialchars($imageurl, ENT_QUOTES | ENT_HTML5, 'UTF-8')
-htmlspecialchars($clickurl, ENT_QUOTES | ENT_HTML5, 'UTF-8')
+$site = htmlspecialchars($xoopsConfig['sitename'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+$image = htmlspecialchars($imageurl, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+$link = htmlspecialchars($clickurl, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 ```
 
-And you do it again. And again. Across every module, every admin page, every block.
-
-**XOOPS Helpers eliminates all of that.** One library. Zero configuration. Convention over configuration.
+With the host settings in place, use the corresponding facades and utilities.
 
 ```php
 use Xoops\Helpers\Service\Url;
@@ -47,11 +49,10 @@ $html = HtmlBuilder::attributes(['data-name' => $sitename, 'href' => $clickurl])
 
 ## Security by Design
 
-Those three `htmlspecialchars()` calls above are not just boilerplate — each one is a gap where a future developer can introduce a stored XSS vulnerability by forgetting it once. One missed call on a user profile link is enough to compromise an entire admin panel. The `htmlspecialchars` pattern appears **30+ times** in the XOOPS Core alone. That is 30+ places where correctness depends entirely on developer discipline rather than on the architecture.
-
-XOOPS Helpers closes those gaps structurally. `HtmlBuilder` escapes all attribute values automatically. You cannot forget it because there is nothing to forget — escaping is what the method does, not an option you have to remember to pass.
-
-**The contract:** `HtmlBuilder` escapes all **attribute values and class names** automatically. Tag **content** is your responsibility — intentionally, because content can legitimately contain HTML (rendered markup, template fragments, trusted output from a WYSIWYG editor). The library does not guess your intent.
+Use `HtmlBuilder::attributes()` for attribute values and `HtmlBuilder::text()`
+for plain text inside a tag. The content argument to `tag()` accepts trusted HTML.
+Choose tag and attribute names in application code. Escaping a URL does not
+validate its destination. Use `Url::onSiteTarget()` for same-site return links.
 
 **Old way — unsafe attribute output, nothing to stop you forgetting:**
 
@@ -63,7 +64,9 @@ $button = "<button data-name='" . $userInput . "' data-url='" . $clickUrl . "'>"
 **New way — attribute escaping is automatic, content escaping is explicit:**
 
 ```php
-// Attributes: escaped automatically — no flags, no charset, no risk
+// Attribute values are escaped automatically
+use Xoops\Helpers\Utility\HtmlBuilder;
+
 $button = '<button ' . HtmlBuilder::attributes([
     'data-name' => $userInput,
     'data-url'  => $clickUrl,
@@ -80,141 +83,96 @@ echo HtmlBuilder::tag(
 echo HtmlBuilder::tag('div', ['class' => 'content'], $renderedHtmlBlock);
 ```
 
-This is not a convenience feature. It is an architectural contract: the library carries the burden for attributes — the source of most real-world XSS — and makes content escaping an explicit, visible call rather than a discipline that can be silently forgotten.
-
 ---
 
 ## Table of Contents
 
 0. [Security by Design](#security-by-design)
 1. [Installation](#1-installation)
-2. [URL Generation — Never Concatenate Again](#2-url-generation) · [Tier 2](#architecture-at-a-glance)
-3. [Path Resolution — Cross-Platform, Always Correct](#3-path-resolution) · [Tier 2](#architecture-at-a-glance)
-4. [Configuration — Dot Notation, Zero Globals](#4-configuration) · [Tier 2](#architecture-at-a-glance)
-5. [Array Superpowers — Dot Notation for Everything](#5-array-superpowers) · [Tier 0](#architecture-at-a-glance)
-6. [String Utilities — Slugs, Validation, Case Conversion](#6-string-utilities) · [Tier 0](#architecture-at-a-glance)
-7. [Number Formatting — Human-Readable Everything](#7-number-formatting) · [Tier 0](#architecture-at-a-glance)
-8. [HTML Builder — XSS Eliminated by Design](#8-html-builder) · [Tier 0](#architecture-at-a-glance)
-9. [Collections — Fluent Data Transformation](#9-collections) · [Tier 0](#architecture-at-a-glance)
-10. [Pipeline — Clean Data Processing](#10-pipeline) · [Tier 0](#architecture-at-a-glance)
-11. [Fluent Strings — Chain Everything](#11-fluent-strings) · [Tier 0](#architecture-at-a-glance)
-12. [Date Utilities — Testable Time](#12-date-utilities) · [Tier 0](#architecture-at-a-glance)
-13. [File Operations — JSON, MIME, Zip in One Line](#13-file-operations) · [Tier 0](#architecture-at-a-glance)
-14. [Caching — Multi-Tier, Zero Config](#14-caching) · [Tier 2](#architecture-at-a-glance) / [Tier 3](#architecture-at-a-glance)
-15. [Error Recovery — Retry and Rescue](#15-error-recovery) · [Tier 0](#architecture-at-a-glance)
+2. [URL Generation](#2-url-generation) · [Tier 2](#architecture-at-a-glance)
+3. [Path Resolution](#3-path-resolution) · [Tier 2](#architecture-at-a-glance)
+4. [Configuration](#4-configuration) · [Tier 2](#architecture-at-a-glance)
+5. [Array Superpowers](#5-array-superpowers) · [Tier 0](#architecture-at-a-glance)
+6. [String Utilities](#6-string-utilities) · [Tier 0](#architecture-at-a-glance)
+7. [Number Formatting](#7-number-formatting) · [Tier 0](#architecture-at-a-glance)
+8. [HTML Builder](#8-html-builder) · [Tier 0](#architecture-at-a-glance)
+9. [Collections](#9-collections) · [Tier 0](#architecture-at-a-glance)
+10. [Pipeline](#10-pipeline) · [Tier 0](#architecture-at-a-glance)
+11. [Fluent Strings](#11-fluent-strings) · [Tier 0](#architecture-at-a-glance)
+12. [Date Utilities](#12-date-utilities) · [Tier 0](#architecture-at-a-glance)
+13. [File Operations](#13-file-operations) · [Tier 0](#architecture-at-a-glance)
+14. [Caching](#14-caching) · [Tier 2](#architecture-at-a-glance) / [Tier 3](#architecture-at-a-glance)
+15. [Error Recovery](#15-error-recovery) · [Tier 0](#architecture-at-a-glance)
 16. [Environment Detection](#16-environment-detection) · [Tier 0](#architecture-at-a-glance)
 17. [Smarty Template Plugins](#17-smarty-template-plugins) · [Tier 4](#architecture-at-a-glance)
-18. [Benchmarking — Know What's Slow](#18-benchmarking) · [Tier 0](#architecture-at-a-glance)
-19. [Testing — Everything is Mockable](#19-testing)
+18. [Benchmarking](#18-benchmarking) · [Tier 0](#architecture-at-a-glance)
+19. [Testing](#19-testing)
 
 ---
 
 ## 1. Installation
 
+Use the site's Composer project and check [dependency compatibility](../UPGRADE-2.0.md#before-updating)
+before changing the lockfile. In a compatible test project with PHP 8.2+ and
+`ext-mbstring`, install the preview.
+
 ```bash
-composer require xoops/helpers
+composer require "xoops/helpers:2.0.x-dev"
 ```
 
-That's it. No configuration files. No bootstrap calls. No service registration. It just works.
+Composer loads the namespaced functions. Global wrappers are
+[optional](../UPGRADE-2.0.md#functions). This example needs only Composer.
 
 ```php
-use Xoops\Helpers\Service\Path;
+use function Xoops\Helpers\{collect, str_slug};
 
-echo Path::base();  // Outputs XOOPS_ROOT_PATH immediately
+$labels = collect(['Latest News', 'About Us'])->map(fn (string $s) => str_slug($s))->all();
+// ['latest-news', 'about-us']
 ```
 
-**Optional global function shortcuts** — `collect()`, `str()`, `pipeline()`, `tap()`, `retry()`, `env()`, etc. are available via `src/functions.php` but are not auto-loaded. Opt in explicitly.
-
-The recommended pattern is to load the file **once per request** in your XOOPS bootstrap rather than in individual module files. This prevents redundant `require` calls when multiple modules use the helpers in the same request:
-
-```php
-// Best: add once to mainfile.php or a central preload script
-if (file_exists(XOOPS_ROOT_PATH . '/vendor/xoops/helpers/src/functions.php')) {
-    require_once XOOPS_ROOT_PATH . '/vendor/xoops/helpers/src/functions.php';
-}
-```
-
-If you are building a single module and do not control the bootstrap:
-
-```php
-// Per-module fallback — safe due to function_exists() guards in the file
-require_once 'vendor/xoops/helpers/src/functions.php';
-```
-
----
-
-## Relationship with XMF 2.0
-
-XOOPS Helpers is designed to be a **companion** to XMF 2.0 (`xoops/xmf`), not a replacement. They occupy different layers:
-
-| Concern | XOOPS Helpers (`xoops/helpers`) | XMF 2.0 (`xoops/xmf`) |
-|---------|--------------------------------|------------------------|
-| **Purpose** | Low-level developer utilities | Architectural framework |
-| **Namespace** | `Xoops\Helpers` | `Xmf` |
-| **Dependency direction** | XMF depends on Helpers | Helpers never import XMF |
-| **Array manipulation** | `Arr::get()`, `pluck()`, `groupBy()` | None (no utility classes) |
-| **String processing** | `Str::slug()`, `camel()`, `isEmail()` | `FilterInput` (XSS only) |
-| **Number formatting** | `Number::fileSize()`, `forHumans()`, `ordinal()` | None |
-| **Collections** | `Collection` (fluent array wrapper) | None |
-| **HTML construction** | `HtmlBuilder::attributes()`, `classes()` | `Presentation` (object-oriented UI) |
-| **Pipeline** | Data transformation chains | HTTP middleware chains |
-| **Cache** | Simple static facade, auto-detection | `CacheManager` with tags, backends, module scoping |
-| **Config** | Static `Config::get('module.key')` | `ConfigManager` with schema validation |
-| **Value objects** | None | `Slug`, `Email`, `Money`, `DateRange`, etc. |
-| **DI Container** | Injectable facades via `use()`/`reset()` | Full `Container` (Symfony-style) |
-| **Database** | None | Repository, QueryBuilder, Migrations |
-| **Events** | None | EventBus, PSR-14 dispatch |
-
-**There are only two minor overlaps:**
-
-1. **JSON validation** — `Str::isJson()` and `XmfJsonHelper::isValid()` use the same logic. The Helpers version is a convenience wrapper; XMF's is the authoritative implementation.
-
-2. **Random string generation** — `Str::random()` produces URL-safe random strings (for tokens, API keys). XMF's `Random::generateKey()` produces hash-based tokens (for CSRF). Different use cases, both needed.
-
-**Everything else is complementary.** XMF 2.0 builds the architecture; Helpers provide the day-to-day conveniences that make XOOPS code shorter and safer.
-
----
+For `Path::base()` and `Path::module()`, bootstrap XOOPS first or register a
+locator. Without a root these default paths throw `LogicException`.
+See [host settings and overrides](xoops.md).
 
 ## Migrating from XMF 1.x
 
-You do not need to refactor existing XMF 1.x code before adopting this library. Both coexist safely with zero namespace conflicts. The decision of when to migrate a given file is straightforward:
-
-**Starting a new module** — use XOOPS Helpers exclusively. There is no legacy to consider and you get automatic escaping, dot-notation config, and fluent collections from day one.
-
-**Actively developing an existing module** — use XOOPS Helpers for all new code. When you open an existing file to add a feature, convert the XMF 1.x patterns in that file as you go. Do not schedule a dedicated refactoring sprint — let the migration happen organically when you have a reason to touch the file anyway.
-
-**Maintaining a stable module** — do nothing. The libraries coexist. Migration cost is not justified by a pure maintenance ticket. Wait until the file needs to be opened for another reason.
-
-The most common migration is the cache pattern, which also reduces line count the most:
+Helpers uses the `Xoops\Helpers` namespace and has no dependency on XMF.
+Keep existing XMF services for module-specific work. When migrating from
+direct native cache calls, switch readers and writers together. Helpers uses
+[its own cache keys](../UPGRADE-2.0.md#cache-migration)
+and `remember()` preserves a cached `false` value.
 
 ```php
-// XMF 1.x — before (5 lines, null-check pattern)
-if (!$moduleConfig = \XoopsCache::read("{$dirname}_config")) {
-    $moduleConfig = xoops_getModuleConfig($dirname);
-    \XoopsCache::write("{$dirname}_config", $moduleConfig);
-}
+use Xoops\Helpers\Service\Cache;
 
-// XOOPS Helpers — after (1 line, same behavior)
 $moduleConfig = Cache::remember("{$dirname}_config", 3600, fn() => xoops_getModuleConfig($dirname));
 ```
 
-The config accessor pattern is the second most common:
+To expose module preferences through `Config`, register the loader
+before the first lookup. The module helper still owns database access.
+When switching sources, [isolate or invalidate the old cache](xoops.md#switching-configuration-sources)
+for `config.mymod` first. In a process that may hold old settings, call
+`Config::reload('mymod')` once after registration and before the first read.
 
 ```php
-// XMF 1.x — before
-$helper   = \XoopsModules\Mymod\Helper::getInstance();
-$perPage  = $helper->getConfig('items_per_page');
-$showTags = $helper->getConfig('show_tags');
+use Xoops\Helpers\Service\Config;
 
-// XOOPS Helpers — after
-$perPage  = Config::get('mymod.items_per_page');
-$showTags = Config::get('mymod.show_tags');
+$helper = \XoopsModules\Mymod\Helper::getInstance();
+Config::registerLoader('mymod', static function () use ($helper): array {
+    return [
+        'items_per_page' => $helper->getConfig('items_per_page'),
+        'show_tags' => $helper->getConfig('show_tags'),
+    ];
+});
+$perPage = Config::get('mymod.items_per_page', 10);
 ```
 
-URL generation is the third, and it also closes a subtle encoding gap. XMF 1.x's `$helper->url()` is module-scoped and does not encode query parameters — query strings assembled alongside it by hand often skip `http_build_query()`:
+Pass query parameters to `Url::module()` to have them encoded.
 
 ```php
 // XMF 1.x — before (query string built by hand, no parameter encoding)
+use Xoops\Helpers\Service\Url;
+
 $helper  = \XoopsModules\Mymod\Helper::getInstance();
 $baseUrl = $helper->url('article.php');
 $pageUrl = $baseUrl . '?id=' . $id . '&cat=' . $cat . '&sort=' . $sort;
@@ -247,10 +205,12 @@ $comment_tags['X_COMMENT_URL'] = XOOPS_URL . '/modules/' . $not_module->getVar('
     . '&amp;com_order=' . $com_order . '#comment' . $newcid;
 
 // yogurt module - config/paths.php:9-13
-'modPath'    => XOOPS_ROOT_PATH . '/modules/' . $moduleDirName,
-'modUrl'     => XOOPS_URL . '/modules/' . $moduleDirName,
-'uploadPath' => XOOPS_UPLOAD_PATH . '/' . $moduleDirName,
-'uploadUrl'  => XOOPS_UPLOAD_URL . '/' . $moduleDirName,
+$paths = [
+    'modPath'    => XOOPS_ROOT_PATH . '/modules/' . $moduleDirName,
+    'modUrl'     => XOOPS_URL . '/modules/' . $moduleDirName,
+    'uploadPath' => XOOPS_UPLOAD_PATH . '/' . $moduleDirName,
+    'uploadUrl'  => XOOPS_UPLOAD_URL . '/' . $moduleDirName,
+];
 
 // XoopsCore25/htdocs/Frameworks/art/functions.admin.php:72
 $adminmenu_text .= '<li><a href="' . XOOPS_URL . '/modules/system/admin.php?fct=preferences'
@@ -338,22 +298,15 @@ if (!is_dir($dir = XOOPS_ROOT_PATH . '/modules/' . $module->getVar('dirname') . 
 ```php
 use Xoops\Helpers\Service\Path;
 
-$dirname = $this->getVar('dirname');
-
-// Block file
-if (file_exists(Path::module($dirname, 'blocks/' . $funcFile))) {
-    // Language file with fallback
-    $langFile = Path::module($dirname, "language/{$language}/blocks.php");
-    if (!file_exists($langFile)) {
-        $langFile = Path::module($dirname, 'language/english/blocks.php');
-    }
-    if (file_exists($langFile)) {
-        include_once $langFile;
-    }
-    include_once Path::module($dirname, 'blocks/' . $funcFile);
+// Resolve a known module file within its language directory, with English fallback.
+$base = Path::module('news', 'language');
+$language = $GLOBALS['xoopsConfig']['language'] ?? 'english';
+$langFile = Path::resolveLocalizedFile($base, $language, 'blocks.php');
+if ($langFile !== null) {
+    include_once $langFile;
 }
 
-// All the standard paths — zero thinking required
+// Standard paths
 Path::base();                      // XOOPS_ROOT_PATH
 Path::storage();                   // XOOPS_VAR_PATH
 Path::uploads();                   // XOOPS_UPLOAD_PATH
@@ -384,8 +337,8 @@ $language = $GLOBALS['xoopsConfig']['language'];                                
 $language = empty($GLOBALS['xoopsConfig']['language']) ? 'english' : $GLOBALS['xoopsConfig']['language'];  // with fallback
 
 // XoopsCore25/htdocs/include/comment_view.php — $xoopsModuleConfig 8+ times
-if (XOOPS_COMMENT_APPROVENONE != $xoopsModuleConfig['com_rule']) { ... }
-if (!empty($xoopsModuleConfig['com_anonpost']) || is_object($xoopsUser)) { ... }
+$commentsEnabled = XOOPS_COMMENT_APPROVENONE != $xoopsModuleConfig['com_rule'];
+$canPost = !empty($xoopsModuleConfig['com_anonpost']) || is_object($xoopsUser);
 
 // wggallery module — helper->getConfig() repeated per-line
 $GLOBALS['xoopsTpl']->assign('panel_type', $helper->getConfig('panel_type'));
@@ -403,7 +356,7 @@ $language = Config::get('system.language', 'english');
 $debug    = Config::get('system.debug_mode');
 $cookie   = Config::get('system.usercookie');
 
-// Module config — same API, auto-loaded from DB
+// Module config uses a loader, a supporting provider or a configuration file
 $comRule  = Config::get('comments.com_rule');
 $anonPost = Config::get('comments.com_anonpost');
 
@@ -413,13 +366,15 @@ foreach (['panel_type', 'show_breadcrumbs', 'displayButtonText'] as $key) {
 }
 
 // Check existence
-if (Config::has('news.custom_template')) { ... }
+$hasTemplate = Config::has('news.custom_template');
 
 // Get all module config
 $allConfig = Config::all('news');
 ```
 
-One API. Dot notation. Auto-cached. No globals.
+`Config::reload($module)` clears the in-memory settings and attempts to delete
+the shared entry before reading again. If deletion fails, the old settings
+can return. [Verify the refresh and isolate the cache if needed](xoops.md#switching-configuration-sources).
 
 ---
 
@@ -469,7 +424,7 @@ $byRole      = Arr::groupBy($users, 'role');
 Arr::sortBy($articles, 'date_created');
 
 // Whitelist / blacklist keys
-$safeData = Arr::only($_POST, ['title', 'body', 'category_id']);
+$safeData = Arr::only($formData, ['title', 'body', 'category_id']);
 $public   = Arr::except($userData, ['password', 'email', 'ip']);
 
 // Check multiple keys at once
@@ -502,9 +457,7 @@ $searchUsers->setExtra(' onclick="openWithSelfMain(\''
     . '\', \'userselect\', 800, 600, null); return false;" ');
 
 // XoopsCore25 — manual base64 URL encoding (Utility.php)
-public static function string_base64_url_encode($input) {
-    return str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($input));
-}
+$encoded = str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($input));
 ```
 
 **4 lines for a slug. 6 concatenations for a URL in an onclick. 3 lines for base64url.**
@@ -544,7 +497,7 @@ Str::endsWith($filename, ['.jpg', '.png', '.gif']);
 Str::limit($article->getVar('body'), 150);  // "First 150 chars..."
 
 // Mask sensitive data
-Str::mask('user@example.com', '*', 4, 7);  // "user*******le.com"
+Str::mask('user@example.com', '*', 4, 7);  // "user*******e.com"
 
 // Cryptographically secure random strings
 $apiKey = Str::random(32);
@@ -598,7 +551,7 @@ Number::ordinal(21);  // "21st"
 // Locale-aware formatting (with intl extension)
 Number::format(1234567, locale: 'de_DE');    // "1.234.567"
 Number::percentage(75.5, 1, 'en_US');        // "75.5%"
-Number::currency(99.99, 'EUR', 'de_DE');     // "99,99 EUR"
+Number::currency(99.99, 'EUR', 'de_DE');     // e.g. "99,99 €" with intl
 
 // Clamp to range
 Number::clamp($userInput, min: 1, max: 100);
@@ -614,9 +567,9 @@ This is the one that prevents security bugs.
 
 ```php
 // XoopsCore25/htdocs/banners.php — htmlspecialchars repeated 5 times in one file
-htmlspecialchars($xoopsConfig['sitename'], ENT_QUOTES | ENT_HTML5, 'UTF-8')
-htmlspecialchars($imageurl, ENT_QUOTES | ENT_HTML5, 'UTF-8')
-htmlspecialchars($clickurl, ENT_QUOTES | ENT_HTML5, 'UTF-8')
+$site = htmlspecialchars($xoopsConfig['sitename'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+$image = htmlspecialchars($imageurl, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+$link = htmlspecialchars($clickurl, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
 // XoopsCore25/htdocs/custom_blocks/example_welcome.php:39
 $uname = htmlspecialchars($xoopsUser->getVar('uname', 'n'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -718,7 +671,7 @@ foreach ($atoptions as $atoption) {
 ### The New Way
 
 ```php
-use Xoops\Helpers\Utility\Collection;
+use Xoops\Helpers\Utility\{Collection, Str};
 use Xoops\Helpers\Integration\XoopsCollection;
 
 // From handler results — fluent transformation
@@ -757,7 +710,7 @@ $stats = [
 
 ## 10. Pipeline
 
-Note: This is a **data transformation pipeline**, completely separate from XMF 2.0's `Xmf\Http\Pipeline` which is an HTTP middleware chain. Different purpose, no overlap.
+`Utility\Pipeline` passes a value through a series of transformations.
 
 ### The Old Way
 
@@ -801,11 +754,12 @@ $result = Pipeline::send($rawFormData)
 
 ```php
 use Xoops\Helpers\Utility\Stringable;
+use function Xoops\Helpers\str;
 
 // Reads left to right, each step crystal clear
 $slug = Stringable::of($title)->trim()->slug()->toString();
 
-// With the global helper (opt-in)
+// With the Composer-loaded namespaced helper
 $slug = str($title)->trim()->slug()->toString();
 
 // Conditional operations
@@ -857,7 +811,7 @@ Date::isFuture('2030-01-01');      // true
 Date::reformat('15/06/2025', 'd/m/Y', 'Y-m-d');  // "2025-06-15"
 
 // Age calculation
-Date::age('1990-05-15');  // 35
+Date::age('1990-05-15');  // age at the current clock time
 ```
 
 ---
@@ -879,7 +833,14 @@ $this->setBody(fread($fd, filesize($path)));
 
 ### The New Way
 
+For the ZIP example, enable `ext-zip` and configure `XOOPS_VAR_PATH` as an
+absolute, private directory outside the web root. Restrict access to the
+application account. Verify this setting before exporting module data.
+The default `Path::storage()` fallback can be inside the web root.
+`unzip()` limits expanded data to 1 GiB by default.
+
 ```php
+use Xoops\Helpers\Service\Path;
 use Xoops\Helpers\Utility\Filesystem;
 
 // JSON I/O — one line each, with error handling built in
@@ -896,16 +857,31 @@ Filesystem::copyDirectory($source, $destination);
 Filesystem::deleteDirectory($tempDir);
 Filesystem::isWritableRecursive(Path::uploads());
 
-// Zip operations — for module exports
-Filesystem::zip(Path::module('news', 'data'), '/tmp/news-export.zip');
-Filesystem::unzip('/tmp/import.zip', Path::storage('imports'));
+// Use a fresh directory under the configured private storage root.
+if (!defined('XOOPS_VAR_PATH') || !is_string(XOOPS_VAR_PATH) || XOOPS_VAR_PATH === '') {
+    throw new RuntimeException('Configure private storage before exporting.');
+}
+$workDir = XOOPS_VAR_PATH . '/news-' . bin2hex(random_bytes(12));
+$archive = $workDir . '/news-export.zip';
+if (!mkdir($workDir, 0700)
+    || !Filesystem::zip(Path::module('news', 'data'), $archive)
+    || !Filesystem::unzip($archive, $workDir . '/imports')
+) {
+    throw new RuntimeException('Module export or extraction failed.');
+}
 ```
+
+Remove the private work directory once the export and extracted files are no
+longer needed. Include failed attempts in cleanup.
 
 ---
 
 ## 14. Caching
 
-Note: For simple per-request caching, use XOOPS Helpers' `Cache` facade. For production multi-backend caching with tag invalidation, use XMF 2.0's `CacheManager`. They complement each other.
+The default `Cache` facade can persist entries across requests using native
+XOOPS storage, APCu or files. See [backend selection and clear scope](xoops.md#choose-cache-and-sanitizer-storage).
+Use `Cache::use(new \Xoops\Helpers\Provider\ArrayCache())` to scope entries to
+a single in-memory instance.
 
 ### The Old Way
 
@@ -1025,9 +1001,10 @@ echo "Average: {$avg['avg_ms']}ms (min: {$avg['min_ms']}ms, max: {$avg['max_ms']
 
 ## 19. Testing
 
-Every service is mockable. No globals required.
+Inject an in-memory cache and a loader, then reset the facades after the test.
 
 ```php
+use PHPUnit\Framework\TestCase;
 use Xoops\Helpers\Service\{Path, Url, Config, Cache};
 use Xoops\Helpers\Provider\ArrayCache;
 
@@ -1037,6 +1014,11 @@ class MyModuleTest extends TestCase
     {
         Cache::use(new ArrayCache());
         Config::registerLoader('mymod', fn() => ['items_per_page' => 10]);
+    }
+
+    public function testPageSize(): void
+    {
+        self::assertSame(10, Config::get('mymod.items_per_page'));
     }
 
     protected function tearDown(): void
@@ -1080,7 +1062,7 @@ These utilities are part of the library but do not appear in the main sections a
 ### Value — Resolve, Inspect, Guard
 
 ```php
-use Xoops\Helpers\Utility\Value;
+use Xoops\Helpers\Utility\{Arr, Value};
 
 // Resolve a value that might be a Closure or a literal
 $label = Value::value($config['label'] ?? fn() => xoops_getModuleInfo('name'));
@@ -1097,7 +1079,8 @@ $email = Value::optional($user)?->getVar('email');
 $city  = Value::optional($profile)?->getVar('city') ?? 'Unknown';
 
 // Memoize an expensive call within a request
-$siteConfig = Value::once(fn() => xoops_getModuleConfig('system'));
+$loadSite = fn() => xoops_getModuleConfig('system');
+$siteConfig = Value::once($loadSite);
 
 // Distinguish "key missing" from "key is null" in Arr::get()
 $sentinel = Value::missing();
@@ -1126,7 +1109,7 @@ $params = Data::fromQueryString($_SERVER['QUERY_STRING'] ?? '');
 ### Transform — Conditional Value Processing
 
 ```php
-use Xoops\Helpers\Utility\Transform;
+use Xoops\Helpers\Utility\{Number, Str, Transform};
 
 // Apply a callback only when the value is filled (not blank)
 // Returns $default if blank — replaces common ternary patterns
@@ -1149,103 +1132,49 @@ $display = Transform::when(
 
 ```php
 use Xoops\Helpers\Utility\Tap;
-use Xoops\Helpers\Traits\Tappable;  // add tap() to any class
+use Xoops\Helpers\Traits\Tappable;
 
-// Log or debug without interrupting a value chain
-$user = Tap::tap(
-    $userHandler->get($uid),
-    fn($u) => xoops_error("Loaded user: " . $u->getVar('uname'))
-);
-
-// The Tappable trait adds ->tap() to any class you own
-class ArticleRepository {
+final class Article
+{
     use Tappable;
 
-    public function findPublished(): static {
-        // ... query ...
-        return $this;
-    }
+    public function __construct(public string $title) {}
 }
 
-$articles = (new ArticleRepository())
-    ->findPublished()
-    ->tap(fn($repo) => $logger->info("Query: {$repo->lastQuery()}"))
-    ->sortBy('date');
+$article = Tap::tap(new Article('News'), static function (Article $item): void {
+    $item->title = 'Latest ' . $item->title;
+});
+$sameArticle = $article->tap(static function (Article $item): void {
+    echo $item->title; // Latest News
+});
 ```
 
-### Path::languageFile() — Language Fallback in One Line
+### Path::languageFile() — Language fallback with trusted names
+
+Use only fixed or allowlisted names with `languageFile()`. It returns the
+requested path when neither file exists. Use the [directory-confined lookup](#3-path-resolution)
+when the language varies by request.
 
 ```php
 use Xoops\Helpers\Service\Path;
 
-// Old — 6 lines, path string repeated 4 times
-$file = XOOPS_ROOT_PATH . '/modules/' . $dirname . '/language/' . $language . '/blocks.php';
-if (!is_file($file) && $language !== 'english') {
-    $file = XOOPS_ROOT_PATH . '/modules/' . $dirname . '/language/english/blocks.php';
-}
+$file = Path::languageFile('news', 'french', 'blocks.php');
 if (is_file($file)) {
     include_once $file;
 }
-
-// New — two lines
-$file = Path::languageFile($dirname, $language, 'blocks.php');
-if (is_file($file)) { include_once $file; }
-
-// Common language files by convention
-$language = $GLOBALS['xoopsConfig']['language'] ?? 'english';
-Path::languageFile($dirname, $language, 'main.php');
-Path::languageFile($dirname, $language, 'blocks.php');
-Path::languageFile($dirname, $language, 'admin.php');
 ```
 
 ---
 
 ## Architecture at a Glance
 
-```mermaid
-graph TD
-    Module["**Your Module**
-    use Xoops\\Helpers\\Service\\{Path, Url, Config, Cache}
-    use Xoops\\Helpers\\Utility\\{Arr, Str, Number, Collection}
-    use Xoops\\Helpers\\Utility\\{Pipeline, Stringable, HtmlBuilder}"]
+| Layer | Role |
+| --- | --- |
+| Tier 0 · Utility | Standalone data, text, date, file and redirect operations |
+| Tier 1 · Contracts | Interfaces for clocks, configuration, paths, URLs and caching |
+| Tier 2 · Service | Facades for host defaults and explicit overrides |
+| Tier 3 · Provider | Standalone stores and clocks, plus XOOPS-specific adapters |
+| Tier 4 · Integration | XOOPS objects and Smarty plugins |
 
-    subgraph helpers[" xoops/helpers "]
-        tiers["Tier 0 · Utility/
-        Tier 1 · Contracts/
-        Tier 2 · Service/
-        Tier 3 · Provider/
-        Tier 4 · Integration/"]
-    end
-
-    subgraph xmf[" xoops/xmf 2.0 "]
-        xmfcontent["requires xoops/helpers
-        ──────────────────────
-        Repository · EventBus · Container
-        QueryBuilder · CacheManager
-        ConfigManager · Presentation"]
-    end
-
-    Core["**XOOPS Core**
-    XOOPS_ROOT_PATH · XOOPS_URL · XoopsCache · XoopsObject"]
-
-    Module      --> helpers
-    Module      --> xmf
-    xmf         -->|"declares as dependency"| helpers
-    helpers     --> Core
-    xmf         --> Core
-
-    style Module     fill:#dbeafe,stroke:#3b82f6,color:#000
-    style tiers      fill:#f0fdf4,stroke:#86efac,color:#000
-    style helpers    fill:#dcfce7,stroke:#16a34a,color:#000
-    style xmf        fill:#fef9c3,stroke:#ca8a04,color:#000
-    style xmfcontent fill:#fef9c3,stroke:#ca8a04,color:#000
-    style Core       fill:#fce7f3,stroke:#db2777,color:#000
-```
-
-**Tier 0 utilities work everywhere** — CLI scripts, cron jobs, migrations, standalone tools. No XOOPS boot required.
-
----
-
-*All "Old Way" examples are from real XOOPS Core 2.5 and production module code — not experiments or prototypes.*
-
-*XOOPS Helpers: 151 tests. 233 assertions. 41 source files. One `composer require`.*
+The [standalone guide](standalone.md#cache-and-clock) shows PSR-16 and PSR-20
+examples. The [XOOPS guide](xoops.md) explains host detection and storage.
