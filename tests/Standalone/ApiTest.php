@@ -58,6 +58,10 @@ final class ApiTest extends TestCase
         $this->checkFunctions('Xoops\\Helpers\\');
     }
 
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testOptInGlobalsKeepSignaturesAndBehavior(): void
@@ -75,6 +79,10 @@ final class ApiTest extends TestCase
         self::assertSame(31, $count);
     }
 
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testFrameworkFunctionKeepsItsName(): void

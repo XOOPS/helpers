@@ -47,7 +47,13 @@ final class XoopsCacheAdapterTest extends TestCase
             self::assertTrue($cache->flush());
             self::assertFalse(apcu_exists($prefix . 'one'));
             self::assertFalse(apcu_exists($prefix . 'two'));
-            self::assertFalse((new XoopsCacheAdapter(''))->flush());
+            foreach ([new ApcuCache(''), new XoopsCacheAdapter('')] as $unscoped) {
+                self::assertFalse($unscoped->has($similar));
+                self::assertNull($unscoped->get($similar));
+                self::assertFalse($unscoped->set($similar, 'changed'));
+                self::assertFalse($unscoped->forget($similar));
+                self::assertFalse($unscoped->flush());
+            }
             self::assertSame(3, apcu_fetch($similar));
             self::assertSame(4, apcu_fetch($embedded));
         } finally {

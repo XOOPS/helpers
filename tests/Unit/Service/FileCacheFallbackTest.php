@@ -110,6 +110,28 @@ final class FileCacheFallbackTest extends TestCase
         self::assertSame([], glob($dir . '/*'));
     }
 
+    public function testPrivateFilesAndDirectoryPermissionsAreCheckedOnEveryOperation(): void
+    {
+        $dir = $this->posixCacheDir();
+        $cache = new FileCache($dir);
+        $mask = umask(0022);
+        try {
+            self::assertTrue($cache->set('key', 7));
+        } finally {
+            umask($mask);
+        }
+        $files = glob($dir . '/*.cache');
+        self::assertCount(1, $files);
+        self::assertSame(0600, fileperms($files[0]) & 0777);
+        self::assertTrue(chmod($dir, 0755));
+        self::assertFalse($cache->has('key'));
+        self::assertFalse($cache->set('key', 8));
+        self::assertFalse($cache->forget('key'));
+        self::assertFalse($cache->flush());
+        self::assertTrue(chmod($dir, 0700));
+        self::assertSame(7, $cache->get('key'));
+    }
+
     public function testCacheDirectoryOwnedByAnotherAccountIsRefused(): void
     {
         $dir = $this->posixCacheDir();
@@ -123,6 +145,11 @@ final class FileCacheFallbackTest extends TestCase
 
         self::assertSame([false, null], $this->runOps([['set', 'k', 'v'], ['get', 'k']]));
         self::assertSame([], glob($dir . '/*'));
+    }
+
+    public function testRestrictedDirectoryFailsQuietlyAndRestoresTheCallerHandler(): void
+    {
+        self::assertSame([null, false, false, false, false], $this->runOps([['restricted']]));
     }
 
     public function testFailedWriteReportsCleanupFailureWithoutExposingKeyOrPath(): void

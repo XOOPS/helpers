@@ -14,4 +14,6 @@ namespace Xoops\Helpers\Psr;
 
 use Psr\SimpleCache\InvalidArgumentException;
 
-final class InvalidCacheKey extends \InvalidArgumentException implements InvalidArgumentException {}
+final class InvalidCacheKey extends \InvalidArgumentException implements InvalidArgumentException
+{
+}

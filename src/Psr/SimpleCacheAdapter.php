@@ -21,7 +21,9 @@ use Xoops\Helpers\Provider\ArrayCache;
 /** Only stores with type-preserving object reads and an isolated flush qualify. */
 final class SimpleCacheAdapter implements CacheInterface
 {
-    public function __construct(private readonly ArrayCache|ApcuCache $cache) {}
+    public function __construct(private readonly ArrayCache|ApcuCache $cache)
+    {
+    }
 
     public function get(string $key, mixed $default = null): mixed
     {
@@ -60,8 +62,7 @@ final class SimpleCacheAdapter implements CacheInterface
     {
         $entries = [];
         foreach ($values as $key => $value) {
-            // PHP converts decimal string keys to integers in arrays.
-            $entries[self::key(is_int($key) ? (string) $key : $key)] = $value;
+            $entries[self::key($key)] = $value;
         }
 
         return $this->cache->putMany($entries, self::seconds($ttl));
@@ -112,7 +113,12 @@ final class SimpleCacheAdapter implements CacheInterface
         }
         if ($ttl instanceof DateInterval) {
             $now = new DateTimeImmutable();
-            $ttl = $now->add($ttl)->getTimestamp() - $now->getTimestamp();
+            $end = $now->add($ttl);
+            $ttl = $end->getTimestamp() - $now->getTimestamp();
+            // Providers have whole-second precision. Round fractional durations up.
+            if ($end->format('u') > $now->format('u')) {
+                ++$ttl;
+            }
         }
 
         return $ttl > 0 ? $ttl : -1;

@@ -20,4 +20,6 @@ use Psr\Clock\ClockInterface;
  * Allows the Date utility to be tested with fixed
  * or deterministic time sources.
  */
-interface DateTimeProviderInterface extends ClockInterface {}
+interface DateTimeProviderInterface extends ClockInterface
+{
+}

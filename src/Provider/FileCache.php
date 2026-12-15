@@ -39,17 +39,51 @@ final class FileCache implements CacheLookupInterface
     }
 
     /**
-     * @return array{found: bool, value: mixed}
+     * A warning can accompany a partial result (notably from unserialize).
+     * Discard it and restore even a caller's throwing handler.
+     *
+     * @template T
+     * @param \Closure(): T $operation
+     * @return T|null
      */
-    public function lookup(string $key): array
+    private static function attempt(\Closure $operation): mixed
     {
-        $file = $this->cacheFilePath($key);
-        if (is_link($this->directory) || is_link($file) || !is_file($file)) {
-            return ['found' => false, 'value' => null];
+        $failed = false;
+        set_error_handler(static function () use (&$failed): bool {
+            $failed = true;
+
+            return true;
+        }, E_WARNING | E_NOTICE);
+        try {
+            $result = $operation();
+
+            return $failed ? null : $result;
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    private function privateDirectory(): bool
+    {
+        clearstatcache(true, $this->directory);
+        if (is_link($this->directory) || !is_dir($this->directory)) {
+            return false;
+        }
+        if (DIRECTORY_SEPARATOR === '\\') {
+            // Windows callers must supply a directory protected by the account's ACL.
+            return true;
         }
 
-        // Leave stale entries in place. A concurrent writer could have replaced the file.
-        $data = $this->read($file);
+        $stat = lstat($this->directory);
+
+        return $stat !== false && ($stat['mode'] & 0077) === 0
+            && (!function_exists('posix_geteuid') || $stat['uid'] === posix_geteuid());
+    }
+
+    /** @return array{found: bool, value: mixed} */
+    public function lookup(string $key): array
+    {
+        $data = self::attempt(fn () => $this->read($this->cacheFilePath($key)));
 
         return ['found' => $data !== null, 'value' => $data['value'] ?? null];
     }
@@ -57,26 +91,21 @@ final class FileCache implements CacheLookupInterface
     /** @return array{value: mixed, expires: int|float}|null */
     private function read(string $file): ?array
     {
-        // A concurrent deletion or a damaged record is a miss even under a strict error handler.
-        set_error_handler(static fn (): bool => true, E_WARNING | E_NOTICE);
-        try {
-            $content = file_get_contents($file);
-            $data = $content === false ? null : unserialize($content, ['allowed_classes' => false]);
-        } finally {
-            restore_error_handler();
+        if (!$this->privateDirectory() || is_link($file) || !is_file($file)) {
+            return null;
         }
 
+        $content = file_get_contents($file);
+        $data = $content === false ? null : unserialize($content, ['allowed_classes' => false]);
         if (!is_array($data) || !array_key_exists('value', $data)) {
             return null;
         }
 
-        // Old writers could overflow an integer deadline to a float.
+        // Leave stale entries in place. A concurrent writer could have replaced the file.
         $expires = $data['expires'] ?? null;
-        if (!is_int($expires) && !(is_float($expires) && is_finite($expires))) {
-            return null;
-        }
+        $valid = is_int($expires) || (is_float($expires) && is_finite($expires));
 
-        return $expires === 0 || $expires > time() ? $data : null;
+        return $valid && ($expires === 0 || $expires > time()) ? $data : null;
     }
 
     public function set(string $key, mixed $value, int $ttl = 3600): bool
@@ -85,90 +114,66 @@ final class FileCache implements CacheLookupInterface
             return $this->forget($key);
         }
 
-        $dir = $this->directory;
-        if (is_link($dir) || !Filesystem::mkdir($dir, 0700, true)) {
-            return false;
-        }
-
         $now = time();
         $payload = serialize([
             'value' => $value,
             'expires' => $ttl > 0 ? $now + min($ttl, PHP_INT_MAX - $now) : 0,
         ]);
 
-        return $this->replace($this->cacheFilePath($key), $payload);
+        return self::attempt(fn () => Filesystem::mkdir($this->directory, 0700, true)
+            && $this->privateDirectory()
+            && $this->replace($this->cacheFilePath($key), $payload)) ?? false;
     }
 
     private function replace(string $file, string $payload): bool
     {
-        // Write a freshly, exclusively created file and rename it over the entry:
-        // rename() replaces whatever sits at the entry name, a symlink included,
-        // instead of writing through it the way file_put_contents() would.
+        // Create exclusively and rename over the entry, never write through a link.
         $tmp = $this->directory . '/' . bin2hex(random_bytes(8)) . '.tmp';
-        set_error_handler(static fn (): bool => true, E_WARNING);
-        try {
-            $handle = fopen($tmp, 'xb');
-            if ($handle === false) {
-                return false;
-            }
-
-            $written = fwrite($handle, $payload) === strlen($payload);
-            if (fclose($handle) && $written && rename($tmp, $file)) {
-                return true;
-            }
-
-            if (!unlink($tmp)) {
-                error_log('XOOPS Helpers could not remove a temporary cache file.');
-            }
-
+        $handle = fopen($tmp, 'xb');
+        if ($handle === false) {
             return false;
-        } finally {
-            restore_error_handler();
         }
+
+        $private = DIRECTORY_SEPARATOR === '\\' || chmod($tmp, 0600);
+        $written = $private && fwrite($handle, $payload) === strlen($payload);
+        if (fclose($handle) && $written && rename($tmp, $file)) {
+            return true;
+        }
+
+        if (!unlink($tmp)) {
+            error_log('XOOPS Helpers could not remove a temporary cache file.');
+        }
+
+        return false;
     }
 
     public function forget(string $key): bool
     {
-        $dir = $this->directory;
-
-        if (is_link($dir)) {
-            return false;
-        }
-
-        $file = $this->cacheFilePath($key);
-
-        if (is_link($file) || file_exists($file)) {
-            set_error_handler(static fn (): bool => true, E_WARNING);
-            try {
-                return unlink($file);
-            } finally {
-                restore_error_handler();
+        return self::attempt(function () use ($key): bool {
+            if (!$this->privateDirectory()) {
+                return $this->directoryMissing();
             }
-        }
+            $file = $this->cacheFilePath($key);
 
-        return true;
+            return (!is_link($file) && !file_exists($file)) || unlink($file);
+        }) ?? false;
     }
 
     public function flush(): bool
     {
-        // A caller's throwing warning handler must not stop the remaining deletions.
-        set_error_handler(static fn (): bool => true, E_WARNING);
-        try {
-            $dir = $this->directory;
-
-            if (is_link($dir)) {
-                return false;
+        return self::attempt(function (): bool {
+            if (!$this->privateDirectory()) {
+                return $this->directoryMissing();
             }
-            if (!file_exists($dir)) {
-                return true;
-            }
-
-            $files = scandir($dir);
+            $files = scandir($this->directory);
 
             return $files !== false && $this->deleteEntries($files);
-        } finally {
-            restore_error_handler();
-        }
+        }) ?? false;
+    }
+
+    private function directoryMissing(): bool
+    {
+        return !is_link($this->directory) && !file_exists($this->directory);
     }
 
     /** @param list<string> $files */

@@ -19,16 +19,23 @@ final class ApcuCache implements CacheLookupInterface
 {
     use CacheOperations;
 
-    public function __construct(private readonly string $prefix) {}
+    public function __construct(private readonly string $prefix)
+    {
+    }
 
     public static function available(): bool
     {
         return function_exists('apcu_enabled') && apcu_enabled();
     }
 
+    private function enabled(): bool
+    {
+        return $this->prefix !== '' && self::available();
+    }
+
     public function lookup(string $key): array
     {
-        if (!self::available()) {
+        if (!$this->enabled()) {
             return ['found' => false, 'value' => null];
         }
         $value = apcu_fetch($this->prefix . $key, $found);
@@ -42,12 +49,12 @@ final class ApcuCache implements CacheLookupInterface
             return $this->forget($key);
         }
 
-        return self::available() && apcu_store($this->prefix . $key, $value, $ttl) === true;
+        return $this->enabled() && apcu_store($this->prefix . $key, $value, $ttl) === true;
     }
 
     public function forget(string $key): bool
     {
-        if (!self::available()) {
+        if (!$this->enabled()) {
             return false;
         }
 
@@ -57,7 +64,7 @@ final class ApcuCache implements CacheLookupInterface
 
     public function flush(): bool
     {
-        if (!self::available() || $this->prefix === '' || !class_exists(\APCUIterator::class, false)) {
+        if (!$this->enabled() || !class_exists(\APCUIterator::class, false)) {
             return false;
         }
 

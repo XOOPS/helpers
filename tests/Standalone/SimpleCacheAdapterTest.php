@@ -36,6 +36,7 @@ final class SimpleCacheAdapterTest extends TestCase
         return new SimpleCacheAdapter($apcu ? new ApcuCache(bin2hex(random_bytes(8)) . '_') : new ArrayCache());
     }
 
+    /** @dataProvider stores */
     #[DataProvider('stores')]
     public function testTypesBulkOperationsAndClearScope(bool $apcu): void
     {
@@ -57,7 +58,9 @@ final class SimpleCacheAdapterTest extends TestCase
             $long = str_repeat('Z', 64);
             self::assertTrue($cache->set($long, $object));
             self::assertEquals($object, $cache->get($long));
-            self::assertTrue($cache->setMultiple(['123' => [$object]]));
+            self::assertTrue($cache->setMultiple((static function () use ($object) {
+                yield '123' => [$object];
+            })()));
             self::assertEquals([$object], $cache->get('123'));
             self::assertTrue($cache->deleteMultiple((static function () {
                 yield 'a.b';
@@ -75,6 +78,7 @@ final class SimpleCacheAdapterTest extends TestCase
         }
     }
 
+    /** @dataProvider stores */
     #[DataProvider('stores')]
     public function testTimeToLive(bool $apcu): void
     {
@@ -91,6 +95,13 @@ final class SimpleCacheAdapterTest extends TestCase
                 self::assertTrue($cache->setMultiple(['b' => 2], $ttl));
                 self::assertFalse($cache->has('b'));
             }
+            $fraction = new DateInterval('PT0S');
+            $fraction->f = 0.000001;
+            self::assertTrue($cache->set('fraction', 1, $fraction));
+            self::assertSame(1, $cache->get('fraction'));
+            $fraction->invert = 1;
+            self::assertTrue($cache->setMultiple(['fraction' => 2], $fraction));
+            self::assertFalse($cache->has('fraction'));
             self::assertTrue($cache->set('permanent', true, null));
             self::assertTrue($cache->set('short', 1, 1));
             self::assertTrue($cache->setMultiple(['interval' => 2], new DateInterval('PT1S')));
@@ -103,25 +114,37 @@ final class SimpleCacheAdapterTest extends TestCase
         }
     }
 
+    /** @dataProvider stores */
     #[DataProvider('stores')]
     public function testInvalidKeysAreRejectedBeforeAnyMutation(bool $apcu): void
     {
         $cache = $this->cache($apcu);
-        foreach (['', ...str_split('{}()/\\@:')] as $bad) {
-            $this->assertInvalid(fn () => $cache->get($bad));
-            $this->assertInvalid(fn () => $cache->set($bad, 1));
-            $this->assertInvalid(fn () => $cache->delete($bad));
-            $this->assertInvalid(fn () => $cache->has($bad));
-            $this->assertInvalid(fn () => $cache->setMultiple(['ok' => 1, $bad => 2]));
+        try {
+            foreach (['', ...str_split('{}()/\\@:')] as $bad) {
+                $this->assertInvalid(fn () => $cache->get($bad));
+                $this->assertInvalid(fn () => $cache->set($bad, 1));
+                $this->assertInvalid(fn () => $cache->delete($bad));
+                $this->assertInvalid(fn () => $cache->has($bad));
+                $this->assertInvalid(fn () => $cache->setMultiple(['ok' => 1, $bad => 2]));
+                self::assertFalse($cache->has('ok'));
+                $this->assertInvalid(fn () => $cache->getMultiple(['good', $bad]));
+                $cache->set('keep', true);
+                $this->assertInvalid(fn () => $cache->deleteMultiple(['keep', $bad]));
+                self::assertTrue($cache->has('keep'));
+            }
+            $this->assertInvalid(fn () => $cache->getMultiple([123]));
+            $this->assertInvalid(fn () => $cache->deleteMultiple([null]));
+            self::assertTrue($cache->set('123', 'keep'));
+            $this->assertInvalid(fn () => $cache->setMultiple([123 => 'overwrite']));
+            $this->assertInvalid(fn () => $cache->setMultiple((static function () {
+                yield 'ok' => 1;
+                yield 123 => 'overwrite';
+            })()));
             self::assertFalse($cache->has('ok'));
-            $this->assertInvalid(fn () => $cache->getMultiple(['good', $bad]));
-            $cache->set('keep', true);
-            $this->assertInvalid(fn () => $cache->deleteMultiple(['keep', $bad]));
-            self::assertTrue($cache->has('keep'));
+            self::assertSame('keep', $cache->get('123'));
+        } finally {
+            $cache->clear();
         }
-        $this->assertInvalid(fn () => $cache->getMultiple([123]));
-        $this->assertInvalid(fn () => $cache->deleteMultiple([null]));
-        self::assertTrue($cache->clear());
     }
 
     private function assertInvalid(callable $operation): void

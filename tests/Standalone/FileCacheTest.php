@@ -69,6 +69,10 @@ final class FileCacheTest extends TestCase
         });
         try {
             self::assertFalse($cache->has('../key'));
+            if (PHP_VERSION_ID >= 80300) {
+                file_put_contents($path, serialize(['expires' => 0, 'value' => 7]) . 'extra');
+                self::assertFalse($cache->has('../key'));
+            }
         } finally {
             restore_error_handler();
         }

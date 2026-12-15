@@ -236,8 +236,8 @@ by default when the requested file is missing, or `null` if neither resolves.
 | [`SystemDateTimeProvider`](src/Provider/SystemDateTimeProvider.php) | System clock |
 
 On APCu, `XoopsCacheAdapter::flush()` deletes only keys starting with the adapter's
-prefix (default `xmf_`). An empty prefix makes the operation return `false` without
-deleting anything. Applications sharing APCu should use distinct, non-overlapping
+prefix (default `xmf_`). An empty prefix disables APCu access. Reads miss and
+mutations return `false`. Applications sharing APCu should use distinct, non-overlapping
 prefixes, for example `Cache::use(new XoopsCacheAdapter('site1_xmf_'))`.
 The same prefix rules apply to `ApcuCache`. Check `ApcuCache::available()` before
 using it directly. The native XOOPS backend still clears the **whole store**.
@@ -265,11 +265,18 @@ Date::resetProvider();
 Keys must be nonempty strings without `{}()/\@:`. A miss returns your default,
 including in bulk reads. Stored `null` and `false` retain their values. An omitted
 or null TTL requests no expiration. Zero, negative and elapsed TTLs delete entries.
+Positive fractional intervals round up to the next whole second. Bulk writes
+reject integer keys before changing any entries. PHP converts decimal string
+array keys to integers, so use `set('123', $value)` or a generator that yields
+`'123' => $value` for such keys.
 The providers' own APIs keep their existing convention of zero for no expiration
 (or the native engine default). `Date::setProvider()` and `Date::useClock()`
 set the same clock. The last setter wins until `Date::resetProvider()`.
 
-Use a trusted private directory outside the web root for `FileCache`. File and
+Use a trusted private directory outside the web root for `FileCache`. On POSIX,
+use mode `0700` and the PHP process owner, including for an existing
+`caches/xmf` directory. The provider refuses shared directories and writes
+files with mode `0600`. On Windows restrict access using directory ACLs. File and
 native caches support scalars and arrays. They disable class creation on read,
 so neither qualifies for the PSR adapter. File flush removes only entries for
 the selected prefix and continues after failures. A failed scan or deletion
