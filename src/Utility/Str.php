@@ -412,14 +412,16 @@ final class Str
         if ($limit <= 0) {
             return '';
         }
+        /** @var string $value mb_scrub() returns a string on all supported PHP versions. */
         $value = mb_scrub($value, 'UTF-8');
         $output = '';
         $open = [];
+        $counts = [];
         $cut = null;
         foreach (self::htmlTokens($value) as [$source, $visible, $tag]) {
             if ($visible === null) {
                 if ($cut === null) {
-                    self::trackHtmlTag($open, $tag);
+                    self::trackHtmlTag($open, $counts, $tag);
                     $output .= $source;
                 }
                 continue;
@@ -461,9 +463,11 @@ final class Str
         if ($words <= 0 || $value === '') {
             return '';
         }
+        /** @var string $value mb_scrub() returns a string on all supported PHP versions. */
         $value = mb_scrub($value, 'UTF-8');
         $plain = substr_count($value, '<') > self::MAX_HTML_TAGS;
         $open = [];
+        $counts = [];
         $output = '';
         $inWord = false;
         $pending = false;
@@ -482,7 +486,7 @@ final class Str
                     $pending = true;
                 }
                 if (!$pending) {
-                    self::trackHtmlTag($open, $tag);
+                    self::trackHtmlTag($open, $counts, $tag);
                     $output .= $source;
                 }
                 continue;
@@ -705,30 +709,32 @@ final class Str
         return $tag;
     }
 
-    /** @param list<string> $open */
-    private static function trackHtmlTag(array &$open, string $tag): void
+    /**
+     * @param list<string> $open
+     * @param array<string, int> $counts Number of open elements of each name
+     */
+    private static function trackHtmlTag(array &$open, array &$counts, string $tag): void
     {
         if (!str_starts_with($tag, '/')) {
             if ($tag !== '' && !in_array($tag, self::VOID_TAGS, true)) {
                 $open[] = $tag;
+                $counts[$tag] = ($counts[$tag] ?? 0) + 1;
             }
             return;
         }
 
         $name = substr($tag, 1);
-        if (end($open) === $name) {
-            array_pop($open);
+        if (!isset($counts[$name])) {
             return;
         }
 
         // A parent close also ends implicit children, e.g. </ul> closes its last <li>.
-        $depth = count($open);
-        if ($depth <= self::MAX_HTML_TAGS) {
-            for ($index = $depth - 1; $index >= 0; --$index) {
-                if ($open[$index] === $name) {
-                    array_splice($open, $index);
-                    break;
-                }
+        while (($top = array_pop($open)) !== null) {
+            if (--$counts[$top] === 0) {
+                unset($counts[$top]);
+            }
+            if ($top === $name) {
+                break;
             }
         }
     }

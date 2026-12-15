@@ -264,6 +264,19 @@ final class StrTest extends TestCase
         self::assertSame('<div><ul><li>One</ul> two…</div>', Str::limitHtmlWords('<div><ul><li>One</ul> two three', 2));
     }
 
+    public function testParentCloseWorksBeyondTwoThousandOpenTags(): void
+    {
+        $prefix = '<b>' . str_repeat('<i>', 2000) . '</b>';
+        self::assertSame($prefix . 'One!', Str::limitHtml($prefix . 'One two', 3, '!'));
+    }
+
+    public function testImplicitClosesPreserveOuterNamesAndIgnoreUnmatchedCloses(): void
+    {
+        $prefix = '<div><b><b><i></b></i><em></b></b>';
+        self::assertSame($prefix . 'One!</div>', Str::limitHtml($prefix . 'One two', 3, '!'));
+        self::assertSame($prefix . 'One…</div>', Str::limitHtmlWords($prefix . 'One two', 1));
+    }
+
     public function testLargeHtmlUsesTheSameVisibleTextAndReferenceRules(): void
     {
         $tags = str_repeat('<i></i>', 1001);
@@ -351,6 +364,8 @@ final class StrTest extends TestCase
         self::assertSame('One two', Str::limitHtmlWords($large, 2));
         $nested = str_repeat('<i/>', 40000);
         self::assertSame($nested . 'a!' . str_repeat('</i>', 40000), Str::limitHtml($nested . 'ab', 1, '!'));
+        $unmatched = str_repeat('<i>', 2000) . str_repeat('</b>', 40000);
+        self::assertSame($unmatched . 'a!' . str_repeat('</i>', 2000), Str::limitHtml($unmatched . 'ab', 1, '!'));
         foreach (['<!--x', '<!a '] as $unit) {
             $markup = str_repeat($unit, 40000);
             $cut = Str::limitHtml('ab' . $markup, 1, '!');
