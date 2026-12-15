@@ -1,7 +1,7 @@
 # Using Helpers without XOOPS
 
 From an empty project with PHP 8.2+ and `ext-mbstring`, run
-`composer require "xoops/helpers:2.0.x-dev"` to try the preview.
+`composer require "xoops/helpers:2.0.0-RC1"` to test the first release candidate.
 Save the PHP examples next to `vendor/`. Start each script with `<?php` and
 `require __DIR__ . '/vendor/autoload.php';` unless your framework loads Composer.
 
@@ -42,7 +42,7 @@ Pass a fourth argument to choose a different fallback. For writes to a trusted
 destination, `Filesystem::putAtomic()` returns a boolean. Check it before
 reporting success.
 
-For return links, use [the README example](../README.md#try-the-20-preview).
+For return links, use [the README example](../README.md#test-the-20-release-candidate).
 `Redirect::localPath()` accepts local paths. `onSiteTarget()` also allows
 absolute URLs within a configured site. A site directory such as `/shop`
 restricts absolute URLs only. A local `/news` remains valid.

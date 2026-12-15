@@ -114,10 +114,10 @@ echo HtmlBuilder::tag('div', ['class' => 'content'], $renderedHtmlBlock);
 
 Use the site's Composer project and check [dependency compatibility](../UPGRADE-2.0.md#before-updating)
 before changing the lockfile. In a compatible test project with PHP 8.2+ and
-`ext-mbstring`, install the preview.
+`ext-mbstring`, install the first release candidate.
 
 ```bash
-composer require "xoops/helpers:2.0.x-dev"
+composer require "xoops/helpers:2.0.0-RC1"
 ```
 
 Composer loads the namespaced functions. Global wrappers are

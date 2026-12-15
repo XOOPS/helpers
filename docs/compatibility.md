@@ -14,7 +14,7 @@ ModuleTools v1.8.0 and SmartyExtensions v2.0.0-RC1 each require Helpers
 In a disposable copy, write a candidate lockfile without installing packages.
 
 ```sh
-composer require "xoops/helpers:2.0.x-dev" "xoops/moduletools:1.8.1" "xoops/smartyextensions:2.0.0-RC2" --with-all-dependencies --no-install --no-scripts --no-plugins
+composer require "xoops/helpers:2.0.0-RC1" "xoops/moduletools:1.8.1" "xoops/smartyextensions:2.0.0-RC2" --with-all-dependencies --no-install --no-scripts --no-plugins
 composer show --locked xoops/helpers
 ```
 
@@ -22,14 +22,14 @@ Review both file changes, including shared dependencies and the full Helpers
 commit shown by Composer. If you ran a dry run earlier, check that the
 locked commit matches the one you reviewed. If it changed, review the new
 revision before proceeding. Run `composer install` with the approved lockfile,
-then `composer check-platform-reqs`. Repeating `composer require` can select
-a newer preview.
+then `composer check-platform-reqs`. Repeating `composer require` can change
+the selected versions of shared dependencies.
 
 If the application bundles either package, check its local `composer.json`
 and the root `path` repositories. An older bundled package can still block
 the update.
 
-## What we tested
+## Results from the development previews
 
 We installed both published packages from Packagist in two clean PHP 8.4.28
 projects. One used [Helpers v1.2.1](https://github.com/XOOPS/helpers/tree/v1.2.1).
@@ -56,10 +56,11 @@ the host and file cache checks. The older 2.8 bundle had one failing
 `DirectoryCheckerTest` assertion with both its original lock and the preview.
 The 4.0 checks did not cover CMS pages.
 
-## Test the latest preview
+## Test the release candidate
 
-The commands using `2.0.x-dev` select the current tip of `master`. Its commit and
-dependencies can change. To reproduce an earlier run, restore the matching
+Once RC1 is on Packagist, use `2.0.0-RC1` to select that exact release.
+The development alias `2.0.x-dev` follows `master`. Its commit and dependencies
+can change. To reproduce an earlier run, restore the matching
 consumer revision, local packages, `composer.json` and `composer.lock`, then
 run `composer install`. Check the Helpers reference in `composer.lock`
 against the commit recorded for that run before comparing results.
@@ -70,8 +71,8 @@ packages, manifest and lockfile. Start in the application's Composer directory.
 ```sh
 composer install
 composer why xoops/helpers
-composer prohibits xoops/helpers 2.0.0 --tree
-composer require "xoops/helpers:2.0.x-dev" --dry-run
+composer prohibits xoops/helpers 2.0.0-RC1 --tree
+composer require "xoops/helpers:2.0.0-RC1" --dry-run
 ```
 
 If resolution fails, inspect the reported constraints and any Composer
@@ -84,7 +85,7 @@ each run. Select **one** version per checkout, then run the package checks.
 ```sh
 composer update --with "xoops/helpers:1.2.1" --prefer-stable
 # For the second checkout, use the following command instead
-# composer update --with "xoops/helpers:2.0.x-dev" --prefer-stable
+# composer update --with "xoops/helpers:2.0.0-RC1" --prefer-stable
 composer show --locked xoops/helpers
 composer check-platform-reqs
 composer analyse

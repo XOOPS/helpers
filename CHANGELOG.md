@@ -4,10 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning where practical.
 
-## [2.0.0] — Unreleased
+## [2.0.0-RC1] — 2026-12-15
+
+This first release candidate brings the standalone PHP toolkit and XOOPS
+integration together in one MIT-licensed package. Test it in a separate
+installation. Keep XOOPS 2.7 sites on the 1.x maintenance line.
 
 See the [upgrade guide](UPGRADE-2.0.md) for dependency checks, storage
-configuration, cache invalidation and rollback from the preview.
+configuration, cache invalidation and rollback. [ModuleTools v1.8.1](https://github.com/XOOPS/moduletools/releases/tag/v1.8.1)
+and [SmartyExtensions v2.0.0-RC2](https://github.com/XOOPS/smartyextensions/releases/tag/v2.0.0-RC2)
+accept both Helpers majors.
 
 ### Added
 
