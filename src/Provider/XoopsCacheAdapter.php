@@ -14,6 +14,7 @@ namespace Xoops\Helpers\Provider;
 
 use Xoops\Helpers\Contracts\CacheLookupInterface;
 use Xoops\Helpers\Support\HostDefaults;
+use Xoops\Helpers\Utility\Filesystem;
 
 /**
  * Multi-tier cache adapter with automatic fallback.
@@ -228,7 +229,7 @@ class XoopsCacheAdapter implements CacheLookupInterface
         $uid = posix_geteuid();
         $dir = sys_get_temp_dir() . '/xmf_cache_' . $uid;
 
-        if (!@mkdir($dir, 0700) && !is_dir($dir)) {
+        if (!Filesystem::mkdir($dir, 0700, false)) {
             return null;
         }
 

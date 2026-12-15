@@ -64,7 +64,14 @@ final class FileCacheTest extends TestCase
         file_put_contents($path, serialize(['expires' => time(), 'value' => 3]));
         self::assertFalse($cache->has('../key'));
         file_put_contents($path, 'damaged');
-        self::assertFalse($cache->has('../key'));
+        set_error_handler(static function (int $level, string $message): never {
+            throw new \ErrorException($message, 0, $level);
+        });
+        try {
+            self::assertFalse($cache->has('../key'));
+        } finally {
+            restore_error_handler();
+        }
         self::assertTrue($cache->forget('../key'));
         self::assertFileDoesNotExist($path);
     }

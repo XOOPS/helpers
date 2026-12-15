@@ -43,45 +43,40 @@ final class FileCache implements CacheLookupInterface
      */
     public function lookup(string $key): array
     {
-        $dir = $this->directory;
-
-        if (is_link($dir)) {
-            return ['found' => false, 'value' => null];
-        }
-
         $file = $this->cacheFilePath($key);
-
-        if (is_link($file) || !is_file($file)) {
+        if (is_link($this->directory) || is_link($file) || !is_file($file)) {
             return ['found' => false, 'value' => null];
         }
 
-        $content = @file_get_contents($file);
+        // Leave stale entries in place. A concurrent writer could have replaced the file.
+        $data = $this->read($file);
 
-        if ($content === false) {
-            return ['found' => false, 'value' => null];
+        return ['found' => $data !== null, 'value' => $data['value'] ?? null];
+    }
+
+    /** @return array{value: mixed, expires: int|float}|null */
+    private function read(string $file): ?array
+    {
+        // A concurrent deletion or a damaged record is a miss even under a strict error handler.
+        set_error_handler(static fn (): bool => true, E_WARNING | E_NOTICE);
+        try {
+            $content = file_get_contents($file);
+            $data = $content === false ? null : unserialize($content, ['allowed_classes' => false]);
+        } finally {
+            restore_error_handler();
         }
-
-        // File backend only supports scalar/array payloads — disallow object instantiation
-        $data = @unserialize($content, ['allowed_classes' => false]);
 
         if (!is_array($data) || !array_key_exists('value', $data)) {
-            return ['found' => false, 'value' => null];
+            return null;
         }
 
         // Old writers could overflow an integer deadline to a float.
         $expires = $data['expires'] ?? null;
-
         if (!is_int($expires) && !(is_float($expires) && is_finite($expires))) {
-            return ['found' => false, 'value' => null];
+            return null;
         }
 
-        if ($expires !== 0 && $expires <= time()) {
-            // Do not unlink on read: a concurrent writer may already be renaming a fresh
-            // entry into place; set()/forget()/flush() replace stale entries atomically.
-            return ['found' => false, 'value' => null];
-        }
-
-        return ['found' => true, 'value' => $data['value']];
+        return $expires === 0 || $expires > time() ? $data : null;
     }
 
     public function set(string $key, mixed $value, int $ttl = 3600): bool
@@ -101,10 +96,15 @@ final class FileCache implements CacheLookupInterface
             'expires' => $ttl > 0 ? $now + min($ttl, PHP_INT_MAX - $now) : 0,
         ]);
 
+        return $this->replace($this->cacheFilePath($key), $payload);
+    }
+
+    private function replace(string $file, string $payload): bool
+    {
         // Write a freshly, exclusively created file and rename it over the entry:
         // rename() replaces whatever sits at the entry name, a symlink included,
         // instead of writing through it the way file_put_contents() would.
-        $tmp = $dir . '/' . bin2hex(random_bytes(8)) . '.tmp';
+        $tmp = $this->directory . '/' . bin2hex(random_bytes(8)) . '.tmp';
         set_error_handler(static fn (): bool => true, E_WARNING);
         try {
             $handle = fopen($tmp, 'xb');
@@ -113,7 +113,7 @@ final class FileCache implements CacheLookupInterface
             }
 
             $written = fwrite($handle, $payload) === strlen($payload);
-            if (fclose($handle) && $written && rename($tmp, $this->cacheFilePath($key))) {
+            if (fclose($handle) && $written && rename($tmp, $file)) {
                 return true;
             }
 
@@ -138,7 +138,12 @@ final class FileCache implements CacheLookupInterface
         $file = $this->cacheFilePath($key);
 
         if (is_link($file) || file_exists($file)) {
-            return @unlink($file);
+            set_error_handler(static fn (): bool => true, E_WARNING);
+            try {
+                return unlink($file);
+            } finally {
+                restore_error_handler();
+            }
         }
 
         return true;
@@ -159,24 +164,24 @@ final class FileCache implements CacheLookupInterface
             }
 
             $files = scandir($dir);
-            if ($files === false) {
-                return false;
-            }
 
-            $pattern = '/^' . $this->scope . '[a-f0-9]{64}\.cache$/D';
-            $success = true;
-            foreach ($files as $file) {
-                if (!preg_match($pattern, $file)) {
-                    continue;
-                }
-                if (!unlink($dir . '/' . $file)) {
-                    $success = false;
-                }
-            }
-
-            return $success;
+            return $files !== false && $this->deleteEntries($files);
         } finally {
             restore_error_handler();
         }
+    }
+
+    /** @param list<string> $files */
+    private function deleteEntries(array $files): bool
+    {
+        $pattern = '/^' . $this->scope . '[a-f0-9]{64}\.cache$/D';
+        $success = true;
+        foreach ($files as $file) {
+            if (preg_match($pattern, $file) && !unlink($this->directory . '/' . $file)) {
+                $success = false;
+            }
+        }
+
+        return $success;
     }
 }
