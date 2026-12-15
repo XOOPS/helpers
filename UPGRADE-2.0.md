@@ -84,6 +84,13 @@ popular entries. Use the adapter for reads, writes and invalidation, including
 in scheduled tasks. Code that constructs the old keys directly will miss 2.0
 entries.
 
+For native and file stores, **drain 1.x web workers and background jobs before
+starting 2.0 traffic**. A per-key deletion by one version leaves the other
+version's entry intact. If both versions must run together, invalidate every
+changed key through both versions' adapters until all old workers stop.
+APCu entries with the same prefix and key still share invalidation. If you
+change the APCu prefix, coordinate invalidation across both prefixes too.
+
 | Backend | Key changes and invalidation |
 | --- | --- |
 | Native `XoopsCache` | The core normalizes punctuation. Helpers now uses `xmf2_` followed by SHA-256 of `serialize([$prefix, $key])`. `forget()` targets that key. **Flush clears the entire native store**, including unrelated entries. |
@@ -140,7 +147,14 @@ paths, sanitizer fallback, configuration and language lookup. Write, retrieve
 and forget a disposable cache key, then verify a different prefix still works.
 Test whole-store flush only on a dedicated disposable store.
 
-If the deployment fails, restore the previous application, manifest and lockfile,
-run `composer install` and restart long-lived workers. Rebuild stale data as needed.
-2.0 reads and per-key deletes leave old native and file entries alone. Let them
-expire or retire them separately after the rollback window.
+If the deployment fails, keep traffic paused while rolling back.
+
+1. Drain 2.0 requests and jobs. Restore the previous application, manifest and
+   lockfile, then run `composer install`.
+2. **Before resuming 1.x traffic**, use the restored adapter to forget or
+   rebuild 1.x entries for all records changed during 2.0 operation. Include
+   any old APCu prefix. If the changed keys are unknown, rebuild the affected
+   caches or start with a fresh, isolated prefix. Avoid a whole-store flush
+   on shared storage.
+3. Restart workers and check a recently changed record against its source
+   before reopening traffic. Retire unused cache entries after the rollback window.

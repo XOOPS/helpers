@@ -828,6 +828,12 @@ $this->setBody(fread($fd, filesize($path)));
 
 ### The New Way
 
+For the ZIP example, enable `ext-zip` and configure `XOOPS_VAR_PATH` as an
+absolute, private directory outside the web root. Restrict access to the
+application account. Verify this setting before exporting module data.
+The default `Path::storage()` fallback can be inside the web root.
+`unzip()` limits expanded data to 1 GiB by default.
+
 ```php
 use Xoops\Helpers\Service\Path;
 use Xoops\Helpers\Utility\Filesystem;
@@ -846,12 +852,22 @@ Filesystem::copyDirectory($source, $destination);
 Filesystem::deleteDirectory($tempDir);
 Filesystem::isWritableRecursive(Path::uploads());
 
-// Round-trip a module export in a private work directory
-$archive = Path::storage('news-export.zip');
-if (Filesystem::zip(Path::module('news', 'data'), $archive)) {
-    $imported = Filesystem::unzip($archive, Path::storage('imports'));
+// Use a fresh directory under the configured private storage root.
+if (!defined('XOOPS_VAR_PATH') || !is_string(XOOPS_VAR_PATH) || XOOPS_VAR_PATH === '') {
+    throw new RuntimeException('Configure private storage before exporting.');
+}
+$workDir = XOOPS_VAR_PATH . '/news-' . bin2hex(random_bytes(12));
+$archive = $workDir . '/news-export.zip';
+if (!mkdir($workDir, 0700)
+    || !Filesystem::zip(Path::module('news', 'data'), $archive)
+    || !Filesystem::unzip($archive, $workDir . '/imports')
+) {
+    throw new RuntimeException('Module export or extraction failed.');
 }
 ```
+
+Remove the private work directory once the export and extracted files are no
+longer needed. Include failed attempts in cleanup.
 
 ---
 

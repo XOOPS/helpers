@@ -63,6 +63,11 @@ $perPage = Config::get('news.items_per_page', 10);
 
 Register this loader only in the corresponding module context. The closure
 captures a snapshot. A dynamic loader can query the module on each reload.
+If an earlier source may have populated the cache, call `Config::reload('news')`
+immediately after registering the loader and before `Config::get()`. This
+clears the in-memory entry, asks the configured cache to forget `config.news`
+and reloads the settings. Use this when changing sources to avoid reloading
+on every request.
 
 `Config` keeps loaded settings in memory and can read an optional cache set
 with `Config::setCache()`. On a miss, the source order is a registered loader,
@@ -126,4 +131,6 @@ when switching path locators.
   `Cache::reset()` and `Config::reset()` between host contexts. Reset sanitizer
   storage with `HtmlSanitizer::useCacheDirectory(null)` and clear memoized
   purifiers with `HtmlSanitizer::flush()`. Resetting a facade does not erase
-  entries in a persistent cache.
+  entries in a persistent cache. If you changed the clock with `Date::useClock()`
+  or `Date::setProvider()`, call `Date::resetProvider()`. After
+  `Environment::set()`, call `Environment::reset()`.
