@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Xoops\Helpers\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Xoops\Helpers\Contracts\UrlGeneratorInterface;
 use Xoops\Helpers\Integration\XoopsCollection;
 use Xoops\Helpers\Provider\ArrayCache;
 use Xoops\Helpers\Service\Path;
@@ -19,7 +20,9 @@ use Xoops\Helpers\Service\Url;
 use Xoops\Helpers\Utility\Data;
 use Xoops\Helpers\Utility\Filesystem;
 use Xoops\Helpers\Utility\HtmlBuilder;
+use Xoops\Helpers\Utility\LocalizedFile;
 use Xoops\Helpers\Utility\Pagination;
+use Xoops\Helpers\Utility\Redirect;
 use Xoops\Helpers\Utility\Str;
 
 final class PublicApiTest extends TestCase
@@ -112,36 +115,32 @@ final class PublicApiTest extends TestCase
             ' https://example.test/Site/' => false,
             'news ' => false,
         ];
-        $script = <<<'PHP'
-            define('XOOPS_URL', 'https://example.test/Site/');
-            require $argv[1];
-            foreach (array_slice($argv, 2) as $target) {
-                echo json_encode(\Xoops\Helpers\Service\Url::onSiteTarget($target, 'home')), PHP_EOL;
+        $site = 'https://example.test/Site/';
+        $generator = $this->createStub(UrlGeneratorInterface::class);
+        $generator->method('generate')->willReturn($site);
+        Url::use($generator);
+        try {
+            foreach ($cases as $target => $accepted) {
+                $expected = $accepted ? $target : 'home';
+                self::assertSame($expected, Url::onSiteTarget($target, 'home'), $target);
+                self::assertSame($expected, Redirect::onSiteTarget($target, $site, 'home'), $target);
             }
-            PHP;
-        if (!function_exists('proc_open')) {
-            self::markTestSkipped('Starting an isolated PHP interpreter requires proc_open().');
+            self::assertSame('home', Url::onSiteTarget(XOOPS_URL . '/news', 'home'));
+        } finally {
+            Url::reset();
         }
-        $process = proc_open(
-            [PHP_BINARY, '-n', '-r', $script, dirname(__DIR__) . '/src/Service/Url.php', ...array_keys($cases)],
-            [1 => ['pipe', 'w']], $pipes,
-        );
-        self::assertIsResource($process);
-        $lines = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        self::assertSame(0, proc_close($process));
-        $expected = [];
-        foreach ($cases as $target => $accepted) {
-            $expected[] = $accepted ? $target : 'home';
-        }
-        self::assertSame($expected, array_map('json_decode', explode(PHP_EOL, trim($lines))));
+        self::assertSame(XOOPS_URL . '/news', Url::onSiteTarget(XOOPS_URL . '/news'));
     }
 
     public function testTargetsAndPagination(): void
     {
-        self::assertSame('index.php', Url::localPath('//outside', 'javascript:foo'));
-        self::assertSame('ok', Url::navigationTarget("https://site/\n", 'ok'));
-        self::assertSame('https://example.org/', Url::navigationTarget('https://example.org/'));
+        foreach ([Url::class, Redirect::class] as $helper) {
+            self::assertFalse($helper::isLocalPath('//outside'));
+            self::assertTrue($helper::isLocalPath('news.php'));
+            self::assertSame('index.php', $helper::localPath('//outside', 'javascript:foo'));
+            self::assertSame('ok', $helper::navigationTarget("https://site/\n", 'ok'));
+            self::assertSame('https://example.org/', $helper::navigationTarget('https://example.org/'));
+        }
         self::assertSame('ok', Url::onSiteTarget('https://user@example.org', 'ok'));
         self::assertSame('', Url::share('email', 'file:///etc/test'));
         self::assertSame('mailto:?subject=A%20B&body=https%3A%2F%2Fexample.org', Url::share('email', 'https://example.org', 'A B'));
@@ -172,8 +171,10 @@ final class PublicApiTest extends TestCase
                 self::markTestSkipped('Cannot create a directory symlink.');
             }
             self::assertFileExists($base . '/escape/outside.txt');
-            self::assertSame(realpath($base . '/english/messages.txt'), Path::resolveLocalizedFile($base, 'alias', 'messages.txt'));
-            self::assertNull(Path::resolveLocalizedFile($base, 'escape', 'outside.txt'));
+            foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+                self::assertSame(realpath($base . '/english/messages.txt'), $resolve($base, 'alias', 'messages.txt'));
+                self::assertNull($resolve($base, 'escape', 'outside.txt'));
+            }
         } finally {
             foreach ([$base . '/alias', $base . '/escape'] as $link) {
                 if (is_dir($link)) {
@@ -197,13 +198,17 @@ final class PublicApiTest extends TestCase
             self::assertSame(2, Filesystem::directorySize($root . '/src'));
             self::assertTrue(Filesystem::isWithin($root . '/src/new/file', $root . '/src'));
             self::assertFalse(Filesystem::isWithin($root . '/src/../src', $root . '/src'));
-            self::assertSame(realpath($root . '/src/english/test.json'), Path::resolveLocalizedFile($root . '/src', 'other', 'test.json'));
-            self::assertNull(Path::resolveLocalizedFile($root . '/src', 'english', '../english/test.json'));
+            foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+                self::assertSame(realpath($root . '/src/english/test.json'), $resolve($root . '/src', 'other', 'test.json'));
+                self::assertNull($resolve($root . '/src', 'english', '../english/test.json'));
+            }
             set_error_handler(static function (int $severity, string $message): never {
                 throw new \ErrorException($message, 0, $severity);
             });
             try {
-                self::assertNull(Path::resolveLocalizedFile($root . '/src', 'french', 'missing.php'));
+                foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+                    self::assertNull($resolve($root . '/src', 'french', 'missing.php'));
+                }
                 self::assertNull(Filesystem::readJson($root . '/missing.json'));
             } finally {
                 restore_error_handler();

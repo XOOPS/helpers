@@ -5,7 +5,7 @@ Convention-over-configuration utility and service helpers for XOOPS CMS developm
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg)](https://www.php.net/)
 
-**41 source files. 151 tests. Zero configuration. XSS-safe HTML by default. One `composer require`.**
+Use the standalone utilities with Composer or let the XOOPS facades pick up your site configuration.
 
 ## What Is This?
 
@@ -132,6 +132,8 @@ These work anywhere — CLI scripts, cron jobs, unit tests — no XOOPS boot req
 | [`Pipeline`](src/Utility/Pipeline.php) | Data transformation chains: `Pipeline::send($v)->pipe(fn)->pipe(fn)->thenReturn()` |
 | [`Stringable`](src/Utility/Stringable.php) | Fluent string builder: `Stringable::of($s)->trim()->lower()->slug()->toString()` |
 | [`Filesystem`](src/Utility/Filesystem.php) | File operations: `readJson`/`putJson`, `mimeType`, `isImage`, `mkdir`, `deleteDirectory`, `copyDirectory`, `zip`/`unzip`, `readChunked` |
+| [`Redirect`](src/Utility/Redirect.php) | Validate local paths, navigation links and same-site redirects with an explicit site URL |
+| [`LocalizedFile`](src/Utility/LocalizedFile.php) | Resolve a file within a language directory, with a fallback language |
 | [`Environment`](src/Utility/Environment.php) | Runtime detection: `isProduction`/`isDevelopment`/`isTesting`, `get`/`require`/`has` |
 | [`Benchmark`](src/Utility/Benchmark.php) | Profiling: `measure` (time + memory), `time`, `average` (multi-iteration) |
 | [`Encoding`](src/Utility/Encoding.php) | URL-safe base64: `base64UrlEncode`/`base64UrlDecode` |
@@ -159,7 +161,7 @@ These work anywhere — CLI scripts, cron jobs, unit tests — no XOOPS boot req
 | [`Url`](src/Service/Url.php) | `Url::to()`, `asset()`, `module()`, `theme()` | `Url::use($generator)` |
 | [`Config`](src/Service/Config.php) | `Config::get()`, `set()`, `has()`, `all()`, `registerLoader()` | `Config::setProvider($p)` |
 | [`Cache`](src/Service/Cache.php) | `Cache::get()`, `set()`, `forget()`, `remember()`, `flush()` | `Cache::use($adapter)` |
-| [`HtmlSanitizer`](src/Service/HtmlSanitizer.php) | `HtmlSanitizer::purify()`, `purifier()`, `isAvailable()`, `flush()` — HTMLPurifier front-end with a correctly located definition cache | — |
+| [`HtmlSanitizer`](src/Service/HtmlSanitizer.php) | `HtmlSanitizer::purify()`, `purifier()`, `isAvailable()`, `flush()` — HTMLPurifier with optional disk caching | `HtmlSanitizer::useCacheDirectory($dir)` |
 
 All facades work immediately using XOOPS constants (`XOOPS_ROOT_PATH`, `XOOPS_URL`, etc.). Override with `::use()` for testing or custom installations. Reset with `::reset()`.
 
@@ -175,14 +177,51 @@ if (null === $safe) {
 }
 ```
 
-With `XOOPS_ROOT_PATH` defined or a custom storage locator configured via `Path::use()`,
-the sanitizer uses `Path::storage('caches/htmlpurifier')` for writable cache storage.
-Otherwise it rebuilds definitions in memory. If you change locators after the first
-call, use `HtmlSanitizer::flush()` to discard the memoized purifier instances.
+### Upgrading host configuration to 2.0
 
-Outside XOOPS, configure a locator with `Path::use()` before requesting root-based paths.
-In 1.2.1, the first use of an undefined `XOOPS_ROOT_PATH` by `DefaultPathLocator` emits
-`E_USER_DEPRECATED`. Legacy paths such as `/modules/news` are still returned.
+With `XOOPS_ROOT_PATH` configured, the sanitizer stores definitions in
+`XOOPS_VAR_PATH/caches/htmlpurifier`, defaulting to `xoops_data/caches/htmlpurifier`
+under the installation root. Without a root it uses memory, even if only
+`XOOPS_VAR_PATH` is set. An explicit directory works in either environment.
+
+If your installation uses a custom locator, pass the final directory to the
+sanitizer after configuring `Path`. Repeat this when switching locators.
+
+```php
+use Xoops\Helpers\Service\HtmlSanitizer;
+use Xoops\Helpers\Service\Path;
+
+Path::use($locator);
+HtmlSanitizer::useCacheDirectory(Path::storage('caches/htmlpurifier'));
+```
+
+Changing the directory clears memoized purifiers. Pass `null` to restore
+automatic detection or `''` to keep definitions in memory. An unusable directory
+also falls back to memory. `HtmlSanitizer::flush()` keeps the directory selection.
+
+A default path that needs a missing or empty `XOOPS_ROOT_PATH` now throws
+`LogicException`. Configure a locator with `Path::use()` outside XOOPS.
+Independently configured `XOOPS_VAR_PATH` and `XOOPS_UPLOAD_PATH` still work.
+
+`Url::onSiteTarget()` uses the base URL returned by your explicit
+`Url::use()` generator, otherwise `XOOPS_URL`. Configure generators with a
+trusted site URL. With neither configured, the facade accepts only local paths.
+`Url::reset()` restores the default behavior.
+
+For standalone use, supply the site URL and language directory directly.
+
+```php
+use Xoops\Helpers\Utility\LocalizedFile;
+use Xoops\Helpers\Utility\Redirect;
+
+$target = Redirect::onSiteTarget($requested, 'https://example.org/shop', 'index.php');
+$file = LocalizedFile::resolve(__DIR__ . '/languages', 'french', 'help/main.html');
+```
+
+The site directory restriction applies to absolute URLs. Local paths such as
+`/news` remain local. `Redirect::navigationTarget()` also accepts external
+HTTP(S) links. `LocalizedFile::resolve()` returns the real path, trying English
+by default when the requested file is missing, or `null` if neither resolves.
 
 ### Tier 3 — Providers (Default implementations)
 

@@ -19,7 +19,37 @@ final class HtmlSanitizerTest extends TestCase
 {
     protected function tearDown(): void
     {
+        HtmlSanitizer::useCacheDirectory(null);
         HtmlSanitizer::flush();
+    }
+
+    public function testCacheDirectoryChangesDiscardMemoizedPurifiersAndResetToHostStorage(): void
+    {
+        if (!HtmlSanitizer::isAvailable()) {
+            self::markTestSkipped('HTMLPurifier is not installed.');
+        }
+
+        $a = XOOPS_ROOT_PATH . '/cache-a';
+        $b = XOOPS_ROOT_PATH . '/cache-b';
+        HtmlSanitizer::useCacheDirectory($a);
+        $first = HtmlSanitizer::purifier();
+        self::assertSame($a, $first->config->get('Cache.SerializerPath'));
+        self::assertFileExists($a . '/index.html');
+
+        HtmlSanitizer::useCacheDirectory($b);
+        $second = HtmlSanitizer::purifier();
+        self::assertNotSame($first, $second);
+        self::assertSame($b, $second->config->get('Cache.SerializerPath'));
+
+        HtmlSanitizer::useCacheDirectory('');
+        self::assertNull(HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl'));
+
+        HtmlSanitizer::useCacheDirectory(__FILE__);
+        self::assertNull(HtmlSanitizer::purifier()->config->get('Cache.DefinitionImpl'));
+
+        HtmlSanitizer::useCacheDirectory(null);
+        $default = str_replace('\\', '/', XOOPS_VAR_PATH) . '/caches/htmlpurifier';
+        self::assertSame($default, HtmlSanitizer::purifier()->config->get('Cache.SerializerPath'));
     }
 
     public function testIsAvailableReflectsHtmlPurifierPresence(): void

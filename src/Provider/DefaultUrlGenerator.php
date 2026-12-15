@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Xoops\Helpers\Provider;
 
 use Xoops\Helpers\Contracts\UrlGeneratorInterface;
+use Xoops\Helpers\Support\HostDefaults;
 
 /**
  * Default URL generator using XOOPS constants.
@@ -107,9 +108,8 @@ class DefaultUrlGenerator implements UrlGeneratorInterface
 
     private function getBaseUrl(bool $secure): string
     {
-        if (defined('XOOPS_URL')) {
-            $url = (string) XOOPS_URL;
-
+        $url = HostDefaults::siteUrl();
+        if ($url !== null) {
             if ($secure) {
                 /** @var array<string, string|int>|false $parts */
                 $parts = parse_url($url);

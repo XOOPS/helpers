@@ -20,6 +20,7 @@ use Xoops\Helpers\Service\Url;
 use Xoops\Helpers\Utility\Arr;
 use Xoops\Helpers\Utility\Data;
 use Xoops\Helpers\Utility\Pagination;
+use Xoops\Helpers\Utility\Redirect;
 use Xoops\Helpers\Utility\Str;
 use Xoops\Helpers\Utility\Stringable;
 
@@ -56,6 +57,7 @@ final class HelpersConformanceTest extends TestCase
     {
         foreach (['news.php?a=1&b=2', 'https://example.org/news?a=1&b=2'] as $target) {
             self::assertSame($target, Url::navigationTarget($target));
+            self::assertSame($target, Redirect::navigationTarget($target));
         }
     }
 

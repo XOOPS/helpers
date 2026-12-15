@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Xoops\Helpers\Provider;
 
 use Xoops\Helpers\Contracts\CacheLookupInterface;
+use Xoops\Helpers\Support\HostDefaults;
 use Xoops\Helpers\Utility\Filesystem;
 
 /**
@@ -390,8 +391,9 @@ class XoopsCacheAdapter implements CacheLookupInterface
      */
     private function cacheDir(): ?string
     {
-        if (defined('XOOPS_VAR_PATH')) {
-            return XOOPS_VAR_PATH . '/caches/xmf';
+        $storage = HostDefaults::varPath();
+        if ($storage !== null) {
+            return $storage . '/caches/xmf';
         }
 
         // On Windows %TEMP% is normally per-account, and planting a symlink needs a

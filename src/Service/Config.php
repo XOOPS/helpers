@@ -14,6 +14,7 @@ namespace Xoops\Helpers\Service;
 
 use Xoops\Helpers\Contracts\CacheInterface;
 use Xoops\Helpers\Contracts\ConfigProviderInterface;
+use Xoops\Helpers\Support\HostDefaults;
 use Xoops\Helpers\Utility\Arr;
 
 /**
@@ -247,12 +248,14 @@ final class Config
 
         $candidates = [];
 
-        if (defined('XOOPS_VAR_PATH')) {
-            $candidates[] = XOOPS_VAR_PATH . "/configs/{$module}.php";
+        $storage = HostDefaults::varPath();
+        if ($storage !== null) {
+            $candidates[] = $storage . "/configs/{$module}.php";
         }
 
-        if (defined('XOOPS_ROOT_PATH')) {
-            $candidates[] = XOOPS_ROOT_PATH . "/modules/{$module}/config.php";
+        $root = HostDefaults::rootPath();
+        if ($root !== null) {
+            $candidates[] = $root . "/modules/{$module}/config.php";
         }
 
         foreach ($candidates as $path) {

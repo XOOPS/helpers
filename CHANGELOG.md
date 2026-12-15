@@ -6,10 +6,27 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [2.0.0] — Unreleased
 
+### Added
+
+- `Utility\Redirect` and `Utility\LocalizedFile` provide standalone versions
+  of the redirect and language-file helpers. The existing facade signatures remain available.
+- `HtmlSanitizer::useCacheDirectory()` sets the definition cache directory.
+  Pass `null` to restore automatic detection or an empty string for in-memory definitions.
+
 ### Changed
 
+- Default paths that need a missing or empty installation root now throw
+  `LogicException`. Independent storage and upload paths remain usable.
+- Custom `Path::use()` locators no longer configure the sanitizer implicitly.
+  Pass `Path::storage('caches/htmlpurifier')` to `HtmlSanitizer::useCacheDirectory()`
+  after setting the locator.
 - Composer resolves `dev-master` as `2.0.x-dev`. The `1.x` branch receives
   maintenance fixes for the 1.x series.
+
+### Fixed
+
+- `Url::onSiteTarget()` honors an explicitly configured generator. Without one
+  or `XOOPS_URL`, redirects remain local even after generating a request-based URL.
 
 ## [1.2.1] — 2026-12-15
 

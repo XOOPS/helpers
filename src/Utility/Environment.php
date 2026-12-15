@@ -12,6 +12,8 @@ declare(strict_types=1);
 
 namespace Xoops\Helpers\Utility;
 
+use Xoops\Helpers\Support\HostDefaults;
+
 /**
  * Runtime environment detection helpers.
  *
@@ -57,15 +59,7 @@ final class Environment
      */
     public static function current(): string
     {
-        if (self::$override !== null) {
-            return self::$override;
-        }
-
-        if (defined('XOOPS_ENVIRONMENT')) {
-            return (string) constant('XOOPS_ENVIRONMENT');
-        }
-
-        return self::get('APP_ENV', 'production');
+        return self::$override ?? HostDefaults::environment() ?? self::get('APP_ENV', 'production');
     }
 
     /**

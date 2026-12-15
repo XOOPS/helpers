@@ -17,6 +17,7 @@ use Xoops\Helpers\Service\Path;
 use Xoops\Helpers\Utility\Data;
 use Xoops\Helpers\Utility\Filesystem;
 use Xoops\Helpers\Utility\HtmlBuilder;
+use Xoops\Helpers\Utility\LocalizedFile;
 use Xoops\Helpers\Utility\Str;
 
 /**
@@ -41,13 +42,15 @@ final class LocalizedPathEscapeAndLimitTest extends TestCase
         file_put_contents($tmpDir . DIRECTORY_SEPARATOR . 'french' . DIRECTORY_SEPARATOR . 'main.php', '<?php');
 
         try {
-            $direct = Path::resolveLocalizedFile($tmpDir, 'french', 'main.php');
-            self::assertNotNull($direct);
-            self::assertSame(realpath($tmpDir . DIRECTORY_SEPARATOR . 'french' . DIRECTORY_SEPARATOR . 'main.php'), $direct);
+            foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+                $direct = $resolve($tmpDir, 'french', 'main.php');
+                self::assertNotNull($direct);
+                self::assertSame(realpath($tmpDir . DIRECTORY_SEPARATOR . 'french' . DIRECTORY_SEPARATOR . 'main.php'), $direct);
 
-            $fallback = Path::resolveLocalizedFile($tmpDir, 'french', 'admin.php');
-            self::assertNotNull($fallback);
-            self::assertSame(realpath($tmpDir . DIRECTORY_SEPARATOR . 'english' . DIRECTORY_SEPARATOR . 'admin.php'), $fallback);
+                $fallback = $resolve($tmpDir, 'french', 'admin.php');
+                self::assertNotNull($fallback);
+                self::assertSame(realpath($tmpDir . DIRECTORY_SEPARATOR . 'english' . DIRECTORY_SEPARATOR . 'admin.php'), $fallback);
+            }
         } finally {
             Filesystem::deleteDirectory($tmpDir);
         }
@@ -63,11 +66,13 @@ final class LocalizedPathEscapeAndLimitTest extends TestCase
             throw new \ErrorException($message, 0, $severity);
         });
         try {
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, 'english', 'missing.php'));
+            foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+                self::assertNull($resolve($tmpDir, 'english', 'missing.php'));
+                self::assertNull($resolve('', 'english', 'admin.php'));
+                self::assertNull($resolve($tmpDir, '', 'admin.php'));
+                self::assertNull($resolve($tmpDir, 'english', ''));
+            }
             self::assertNull(Filesystem::resolveFileWithin($tmpDir, 'french/missing.php'));
-            self::assertNull(Path::resolveLocalizedFile('', 'english', 'admin.php'));
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, '', 'admin.php'));
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, 'english', ''));
         } finally {
             restore_error_handler();
             Filesystem::deleteDirectory($tmpDir);
@@ -87,13 +92,15 @@ final class LocalizedPathEscapeAndLimitTest extends TestCase
         });
         try {
             // An invalid language segment is skipped and the fallback is still tried
-            self::assertSame($englishAdmin, Path::resolveLocalizedFile($tmpDir, '../evil', 'admin.php'));
-            self::assertSame($englishAdmin, Path::resolveLocalizedFile($tmpDir, "bad\0lang", 'admin.php'));
-            self::assertSame($englishAdmin, Path::resolveLocalizedFile($tmpDir, '', 'admin.php'));
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, '../evil', 'admin.php', '../also-evil'));
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, '../evil', 'admin.php', ''));
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, 'english', '../../etc/passwd'));
-            self::assertNull(Path::resolveLocalizedFile($tmpDir, 'english', "admin.php\0.txt"));
+            foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+                self::assertSame($englishAdmin, $resolve($tmpDir, '../evil', 'admin.php'));
+                self::assertSame($englishAdmin, $resolve($tmpDir, "bad\0lang", 'admin.php'));
+                self::assertSame($englishAdmin, $resolve($tmpDir, '', 'admin.php'));
+                self::assertNull($resolve($tmpDir, '../evil', 'admin.php', '../also-evil'));
+                self::assertNull($resolve($tmpDir, '../evil', 'admin.php', ''));
+                self::assertNull($resolve($tmpDir, 'english', '../../etc/passwd'));
+                self::assertNull($resolve($tmpDir, 'english', "admin.php\0.txt"));
+            }
             self::assertNull(Filesystem::resolveFileWithin($tmpDir, '../outside.php'));
         } finally {
             restore_error_handler();

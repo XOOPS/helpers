@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Xoops\Helpers\Service\Path;
 use Xoops\Helpers\Utility\Filesystem;
+use Xoops\Helpers\Utility\LocalizedFile;
 
 /**
  * resolveLocalizedFile() answers the real path, and refuses a language folder that
@@ -22,6 +23,7 @@ use Xoops\Helpers\Utility\Filesystem;
  * @link      https://xoops.org
  */
 #[CoversClass(Path::class)]
+#[CoversClass(LocalizedFile::class)]
 final class PathResolveLocalizedFileTest extends TestCase
 {
     private string $root;
@@ -55,11 +57,13 @@ final class PathResolveLocalizedFileTest extends TestCase
         $expected = realpath($this->root . '/base/english/help/main.html');
         $base = $this->root . '/base/./';
 
-        self::assertSame($expected, Path::resolveLocalizedFile($base, 'english', 'help/main.html'));
-        self::assertSame($expected, Path::resolveLocalizedFile($base, 'nosuchlang', 'help\\main.html'));
-        self::assertSame($expected, Path::resolveLocalizedFile($base, '../outside', 'help/main.html'), 'a bad language name is skipped');
-        self::assertNull(Path::resolveLocalizedFile($base, 'english', 'help/missing.html'));
-        self::assertNull(Path::resolveLocalizedFile($base, 'english', '../english/help/main.html'));
+        foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+            self::assertSame($expected, $resolve($base, 'english', 'help/main.html'));
+            self::assertSame($expected, $resolve($base, 'nosuchlang', 'help\\main.html'));
+            self::assertSame($expected, $resolve($base, '../outside', 'help/main.html'), 'a bad language name is skipped');
+            self::assertNull($resolve($base, 'english', 'help/missing.html'));
+            self::assertNull($resolve($base, 'english', '../english/help/main.html'));
+        }
     }
 
     #[Test]
@@ -79,7 +83,9 @@ final class PathResolveLocalizedFileTest extends TestCase
             self::markTestSkipped('This system cannot create a directory link.');
         }
 
-        self::assertNull(Path::resolveLocalizedFile($this->root . '/base', 'french', 'main.php', 'french'));
-        self::assertNull(Path::resolveLocalizedFile($this->root . '/base', 'french', 'main.php'), 'no english/main.php to fall back to');
+        foreach ([Path::resolveLocalizedFile(...), LocalizedFile::resolve(...)] as $resolve) {
+            self::assertNull($resolve($this->root . '/base', 'french', 'main.php', 'french'));
+            self::assertNull($resolve($this->root . '/base', 'french', 'main.php'), 'no english/main.php to fall back to');
+        }
     }
 }
