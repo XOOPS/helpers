@@ -155,10 +155,12 @@ before the first lookup. The module helper still owns database access.
 use Xoops\Helpers\Service\Config;
 
 $helper = \XoopsModules\Mymod\Helper::getInstance();
-Config::registerLoader('mymod', static fn () => [
-    'items_per_page' => $helper->getConfig('items_per_page'),
-    'show_tags' => $helper->getConfig('show_tags'),
-]);
+Config::registerLoader('mymod', static function () use ($helper): array {
+    return [
+        'items_per_page' => $helper->getConfig('items_per_page'),
+        'show_tags' => $helper->getConfig('show_tags'),
+    ];
+});
 $perPage = Config::get('mymod.items_per_page', 10);
 ```
 
@@ -293,22 +295,15 @@ if (!is_dir($dir = XOOPS_ROOT_PATH . '/modules/' . $module->getVar('dirname') . 
 ```php
 use Xoops\Helpers\Service\Path;
 
-$dirname = $this->getVar('dirname');
-
-// Block file
-if (file_exists(Path::module($dirname, 'blocks/' . $funcFile))) {
-    // Language file with fallback
-    $langFile = Path::module($dirname, "language/{$language}/blocks.php");
-    if (!file_exists($langFile)) {
-        $langFile = Path::module($dirname, 'language/english/blocks.php');
-    }
-    if (file_exists($langFile)) {
-        include_once $langFile;
-    }
-    include_once Path::module($dirname, 'blocks/' . $funcFile);
+// Resolve a known module file within its language directory, with English fallback.
+$base = Path::module('news', 'language');
+$language = $GLOBALS['xoopsConfig']['language'] ?? 'english';
+$langFile = Path::resolveLocalizedFile($base, $language, 'blocks.php');
+if ($langFile !== null) {
+    include_once $langFile;
 }
 
-// All the standard paths — zero thinking required
+// Standard paths
 Path::base();                      // XOOPS_ROOT_PATH
 Path::storage();                   // XOOPS_VAR_PATH
 Path::uploads();                   // XOOPS_UPLOAD_PATH
@@ -1133,29 +1128,19 @@ $sameArticle = $article->tap(static function (Article $item): void {
 });
 ```
 
-### Path::languageFile() — Language Fallback in One Line
+### Path::languageFile() — Language fallback with trusted names
+
+Use only fixed or allowlisted names with `languageFile()`. It returns the
+requested path when neither file exists. Use the [directory-confined lookup](#3-path-resolution)
+when the language varies by request.
 
 ```php
 use Xoops\Helpers\Service\Path;
 
-// Old — 6 lines, path string repeated 4 times
-$file = XOOPS_ROOT_PATH . '/modules/' . $dirname . '/language/' . $language . '/blocks.php';
-if (!is_file($file) && $language !== 'english') {
-    $file = XOOPS_ROOT_PATH . '/modules/' . $dirname . '/language/english/blocks.php';
-}
+$file = Path::languageFile('news', 'french', 'blocks.php');
 if (is_file($file)) {
     include_once $file;
 }
-
-// New — two lines
-$file = Path::languageFile($dirname, $language, 'blocks.php');
-if (is_file($file)) { include_once $file; }
-
-// Common language files by convention
-$language = $GLOBALS['xoopsConfig']['language'] ?? 'english';
-Path::languageFile($dirname, $language, 'main.php');
-Path::languageFile($dirname, $language, 'blocks.php');
-Path::languageFile($dirname, $language, 'admin.php');
 ```
 
 ---

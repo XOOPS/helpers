@@ -35,9 +35,11 @@ throws `LogicException` only for paths that require it.
 
 - Use `Path::use($locator)` with a `PathLocatorInterface` for a custom layout.
   `Path::languageFile('news', 'french', 'main.php')` tries English if needed.
-  It returns the requested path when both are missing. Check `is_file()` before
-  inclusion. For a nullable result confined to a directory, use
-  `Path::resolveLocalizedFile()`.
+  Use only trusted, allowlisted module, language and file names. When both
+  files are missing, it returns the requested path. An `is_file()` check
+  establishes existence only. For directory containment, pass a trusted base
+  to `Path::resolveLocalizedFile()` and check for `null` before inclusion.
+  See the [language file example](TUTORIAL.md#3-path-resolution).
 - `Url::use($generator)` accepts a `UrlGeneratorInterface`. Its `generate()`
   result becomes the trusted site for `Url::onSiteTarget()`. Configure a fixed
   site URL. Without an explicit generator or `XOOPS_URL`, the default generator
@@ -53,7 +55,9 @@ This example uses a module settings array provided by the bootstrap.
 use Xoops\Helpers\Service\Config;
 
 $settings = $GLOBALS['xoopsModuleConfig'] ?? [];
-Config::registerLoader('news', static fn (string $module): array => $settings);
+Config::registerLoader('news', static function () use ($settings): array {
+    return $settings;
+});
 $perPage = Config::get('news.items_per_page', 10);
 ```
 
