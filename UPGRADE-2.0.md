@@ -13,17 +13,18 @@ receives maintenance fixes.
    ^1.0 and `psr/simple-cache` ^3.0. Check consumers pinned to older interface
    versions. Keep `ezyang/htmlpurifier` installed if you depend on HTML purification.
 3. Run `composer why xoops/helpers` in the application's Composer directory.
-   ModuleTools v1.8.0 and SmartyExtensions v2.0.0-RC1 each require Helpers
-   ^1.2. Both exclude 2.0. Keep sites with a 1.x constraint, including XOOPS
-   2.7 projects requiring ^1.1, on 1.x until the application and all its
-   packages support 2.0. Check bundled packages as well as the root manifest.
-   See the [consumer test results](docs/compatibility.md) for the versions
-   tested and how to repeat the checks.
-4. Preview resolution with `composer require "xoops/helpers:2.0.x-dev" --dry-run`.
-   If the changes are acceptable, repeat without `--dry-run` in the test project.
-   Inspect the lockfile and run `composer check-platform-reqs`. The alias follows
-   `master`. Use `^2.0` for stable deployments once 2.0.0 ships. Never alias
-   2.0 as 1.x to bypass a conflict.
+   ModuleTools v1.8.1 and SmartyExtensions v2.0.0-RC2 accept Helpers
+   `^1.2 || ^2.0`. Their predecessors v1.8.0 and v2.0.0-RC1 require
+   Helpers 1.x. Check bundled copies as well as the root manifest. Keep
+   XOOPS 2.7 on 1.x. See the [consumer upgrade checks](docs/compatibility.md)
+   for a joint update when both packages are installed.
+4. For a Helpers-only update in the test project, run
+   `composer require "xoops/helpers:2.0.x-dev" --no-install --no-scripts --no-plugins`.
+   The alias follows `master`. Review the manifest, lockfile and full commit
+   shown by `composer show --locked xoops/helpers`. Install the reviewed
+   lockfile with `composer install` and run `composer check-platform-reqs`.
+   Use `^2.0` for stable deployments once 2.0.0 ships. Never alias 2.0 as
+   1.x to bypass a conflict.
 
 ## Public API
 
