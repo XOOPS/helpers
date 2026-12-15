@@ -17,10 +17,13 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
   `false` on a failed scan or deletion and continues after individual deletion failures,
   even with a throwing warning handler. A failed write logs a generic message if
   its temporary file cannot be removed. Native XOOPS clearing is unchanged.
-- **`Utility\Str::limitHtml()` and `limitHtmlWords()`** exclude script bodies from
-  the visible budget, count semicolonless numeric and legacy named references,
-  and close non-void HTML elements even after a trailing slash. The plain-text
-  fallback uses the same word boundaries and reference decoding.
+- **`Utility\Str::limitHtml()` and `limitHtmlWords()`** exclude scripts and styles,
+  count textarea and foreign CDATA text, and recognize semicolonless numeric
+  and legacy named references. Closing a parent also closes its children.
+  A trailing slash leaves non-void HTML elements open. The plain-text fallback
+  uses the same word boundaries and reference decoding. Long comments no longer
+  hide following text. A PCRE scan failure throws `RuntimeException` to prevent
+  a partial result from appearing complete.
 - **`Utility\Filesystem`** checks containment on the exact path returned by
   `resolveFileWithin()` and `resolveDirWithin()`. When `copyDirectory()` creates
   parents above the destination root, it now checks their identities after each

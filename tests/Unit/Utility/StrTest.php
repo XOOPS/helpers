@@ -220,6 +220,50 @@ final class StrTest extends TestCase
         self::assertSame('<!--<script>-->one…', Str::limitHtmlWords('<!--<script>-->one two', 1));
     }
 
+    public function testHtmlLimitersSkipStylesAndRecognizeRawTextEndTags(): void
+    {
+        foreach ([
+            '<style>p { color: red; }</style>',
+            '<script>"</scripture>"</ScRiPt data-note=">" >',
+            '<STYLE>p { content: "<p>"; }</style data-test>',
+        ] as $raw) {
+            $html = $raw . '<p>One two</p>';
+            self::assertSame($raw . '<p>One!</p>', Str::limitHtml($html, 3, '!'));
+            self::assertSame($raw . '<p>One…</p>', Str::limitHtmlWords($html, 1));
+            self::assertSame('One…', Str::limitHtmlWords(str_repeat('<i></i>', 1001) . $html, 1));
+        }
+    }
+
+    public function testTextareaRecognizesOnlyItsOwnEndTagAndReferences(): void
+    {
+        $html = '<textarea><b>one two</b></textarea>';
+        self::assertSame('<textarea><b>one!</textarea>', Str::limitHtml($html, 6, '!'));
+        self::assertSame('<textarea><b>one…</textarea>', Str::limitHtmlWords($html, 1));
+        self::assertSame('<textarea>a&amp;!</textarea>', Str::limitHtml('<textarea>a&amp;b</textarea>', 2, '!'));
+        self::assertSame('<textarea>a…</textarea>', Str::limitHtmlWords('<textarea>a&#32;b</textarea>', 1));
+        self::assertSame('<textarea>a</TEXTAREA><b>b!</b>', Str::limitHtml('<textarea>a</TEXTAREA><b>bc</b>', 2, '!'));
+    }
+
+    public function testForeignCdataIsLiteralTextAndEscapedWhenCut(): void
+    {
+        $svg = '<svg><text><![CDATA[One two]]></text></svg>';
+        self::assertSame('<svg><text>One!</text></svg>', Str::limitHtml($svg, 3, '!'));
+        self::assertSame('<svg><text>One…</text></svg>', Str::limitHtmlWords($svg, 1));
+        self::assertSame($svg, Str::limitHtml($svg, 7));
+        self::assertSame('<math>&lt;a&amp;!</math>', Str::limitHtml('<math><![CDATA[<a&b]]></math>', 3, '!'));
+        self::assertSame('<svg>a&amp;nbsp;b…</svg>', Str::limitHtmlWords('<svg><![CDATA[a&nbsp;b c]]></svg>', 1));
+        self::assertSame('<![CDATA[hidden]]>One!', Str::limitHtml('<![CDATA[hidden]]>One two', 3, '!'));
+        self::assertSame('One…', Str::limitHtmlWords(str_repeat('<i></i>', 1001) . $svg, 1));
+    }
+
+    public function testClosingAParentAlsoClosesImplicitChildren(): void
+    {
+        $html = '<ul><li><p>One</ul> two three';
+        self::assertSame('<ul><li><p>One</ul> two!', Str::limitHtml($html, 7, '!'));
+        self::assertSame('<ul><li><p>One</ul> two…', Str::limitHtmlWords($html, 2));
+        self::assertSame('<div><ul><li>One</ul> two…</div>', Str::limitHtmlWords('<div><ul><li>One</ul> two three', 2));
+    }
+
     public function testLargeHtmlUsesTheSameVisibleTextAndReferenceRules(): void
     {
         $tags = str_repeat('<i></i>', 1001);
@@ -286,8 +330,24 @@ final class StrTest extends TestCase
         }
     }
 
+    public function testHtmlScanFailureCannotLookLikeCompleteText(): void
+    {
+        $input = str_repeat('<i></i>', 1001) . 'One two';
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('HTML tokenization failed');
+        $previous = ini_set('pcre.backtrack_limit', '0');
+        try {
+            Str::limitHtmlWords($input, 1);
+        } finally {
+            ini_set('pcre.backtrack_limit', $previous);
+        }
+    }
+
     public function testHtmlLimitersHandleLongUnclosedMarkup(): void
     {
+        $large = str_repeat('<i></i>', 1001) . 'One<!--' . str_repeat('x', 2000000) . '--> two';
+        self::assertSame('One…', Str::limitHtmlWords($large, 1));
+        self::assertSame('One two', Str::limitHtmlWords($large, 2));
         $nested = str_repeat('<i/>', 40000);
         self::assertSame($nested . 'a!' . str_repeat('</i>', 40000), Str::limitHtml($nested . 'ab', 1, '!'));
         foreach (['<!--x', '<!a '] as $unit) {
@@ -295,6 +355,9 @@ final class StrTest extends TestCase
             $cut = Str::limitHtml('ab' . $markup, 1, '!');
             $words = Str::limitHtmlWords('one two ' . $markup, 1);
             self::assertSame(['a!', 'one…'], [$cut, $words]);
+            $closed = 'One' . $markup . ($unit === '<!--x' ? '-->' : '>') . ' two';
+            self::assertSame('One!', Str::limitHtml($closed, 3, '!'));
+            self::assertSame('One…', Str::limitHtmlWords($closed, 1));
         }
     }
 }

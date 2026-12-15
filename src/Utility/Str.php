@@ -399,11 +399,13 @@ final class Str
     /**
      * Truncate HTML to at most $limit visible characters while keeping open tags balanced.
      *
-     * Scripts, comments and declarations are kept and count for nothing. A comment that never
+     * Scripts, styles, comments and declarations count for nothing. A comment that never
      * closes runs to the end, as in HTML. A character reference counts as the characters
      * an HTML parser reads it as ("&fjlig;" is two, "&#128;" one euro sign, an unknown
      * "&bogus;" its seven); a cut inside one keeps the escaped characters that fit. Invalid
      * UTF-8 is replaced first (mb_scrub()), so it cannot stop the truncation.
+     *
+     * @throws \RuntimeException If PCRE cannot scan the fragment
      */
     public static function limitHtml(string $value, int $limit = 100, string $end = '...'): string
     {
@@ -428,8 +430,8 @@ final class Str
             $length = mb_strlen($visible, 'UTF-8');
             if ($length > $limit) {
                 $kept = mb_substr($visible, 0, $limit, 'UTF-8');
-                // A cut inside a reference must not form another reference with the suffix.
-                $output .= $source[0] === '&' ? HtmlBuilder::escape($kept) : $kept;
+                // Escape partial references and literal CDATA before adding the suffix.
+                $output .= ($source !== $visible || $source[0] === '&') ? HtmlBuilder::escape($kept) : $kept;
             } else {
                 $output .= $source;
             }
@@ -448,9 +450,11 @@ final class Str
     /**
      * Truncate HTML to a maximum number of visible words while keeping open tags balanced.
      *
-     * Block tags and whitespace references separate words. Comments and scripts do
+     * Block tags and whitespace references separate words. Comments, scripts and styles do
      * not contribute visible text. Above MAX_HTML_TAGS, return escaped plain text
      * with the same word boundaries. Neither limiter sanitizes HTML.
+     *
+     * @throws \RuntimeException If PCRE cannot scan the fragment
      */
     public static function limitHtmlWords(string $value, int $words = 80, string $end = '…'): string
     {
@@ -514,40 +518,101 @@ final class Str
      * Yield source, visible text (null for markup), and lowercase tag name with
      * a leading slash for end tags. Read references only in text, never in tags.
      *
-     * @return \Generator<int, array{string, ?string, string}>
+     * @return \Generator<int, array{0: string, 1: ?string, 2: string}>
      */
     private static function htmlTokens(string $value): \Generator
     {
         // Possessive runs stop at the next "<" if a tag never closes.
-        $pattern = <<<'REGEX'
-            ~<!--(?:-?>|.*?(?:--!?>|\z))|<![A-Za-z][^>]*+(?:>|\z)
-            |<(/?[A-Za-z][A-Za-z0-9:-]*+)(?:[^<>"']++|"[^"]*+"|'[^']*+')*+>
-            |&(?:\#[0-9]++|\#[xX][0-9a-fA-F]++|[A-Za-z][A-Za-z0-9]*+);?
-            |\s++|[^<&\s]++|[<&]~sxu
+        $attributes = <<<'REGEX'
+            (?:[^<>"']++|"[^"]*+"|'[^']*+')*+>
             REGEX;
+        $markup = '~<!---?>|<!--|<!\[CDATA\[|<![A-Za-z][^>]*+(?:>|\z)|<(/?[A-Za-z][A-Za-z0-9:-]*+)'
+            . $attributes . '~A';
+        $textareaEnd = '~<(/textarea)(?=[\t\n\f\r />])' . $attributes . '~Ai';
         $offset = 0;
         $contexts = [];
-        while (preg_match($pattern, $value, $match, 0, $offset)) {
-            $source = $match[0];
-            $offset += strlen($source);
-            if (isset($match[1]) || str_starts_with($source, '<!')) {
-                $tag = self::htmlTagName(strtolower($match[1] ?? ''), $source, $contexts);
-                if ($tag === 'script') {
-                    // Raw script text can itself contain apparent tags and references.
-                    $end = preg_match('~</script[\t\n\f\r /]*>~i', $value, $close, PREG_OFFSET_CAPTURE, $offset)
-                        ? $close[0][1] + strlen($close[0][0])
-                        : strlen($value);
-                    $source .= substr($value, $offset, $end - $offset);
-                    $offset = $end;
-                    $tag = '';
-                }
-                yield [$source, null, $tag];
-            } elseif ($source[0] === '&' && $source !== '&') {
-                [$reference, $visible] = self::htmlReference($source, $offset);
-                yield [$reference, $visible, ''];
-            } else {
-                yield [$source, $source, ''];
+        $textarea = false;
+        while ($offset < strlen($value)) {
+            $match = self::htmlScan($textarea ? $textareaEnd : $markup, $value, $offset);
+            if ($match === []) {
+                yield self::htmlTextToken($value, $offset);
+                continue;
             }
+
+            $source = $match[0][0];
+            $offset += strlen($source);
+            $foreign = in_array(end($contexts), ['svg', 'math'], true);
+            if ($source === '<![CDATA[' && $foreign) {
+                yield from self::htmlCdata($value, $offset);
+                continue;
+            }
+
+            $tag = self::htmlTagName(strtolower($match[1][0] ?? ''), $source, $contexts);
+            $textarea = $tag === 'textarea' && !$foreign;
+            // Scan to the terminator separately so long comments need no backtracking.
+            $terminator = match (true) {
+                $source === '<!--' => '~--!?>~',
+                $source === '<![CDATA[' => '~>~',
+                $tag === 'style', $tag === 'script' => '~</' . $tag . '(?=[\t\n\f\r />])' . $attributes . '~i',
+                default => null,
+            };
+            if ($terminator !== null) {
+                $source .= self::htmlThrough($terminator, $value, $offset);
+                $tag = '';
+            }
+            yield [$source, null, $tag];
+        }
+    }
+
+    /** @return array{0: string, 1: string, 2: string} */
+    private static function htmlTextToken(string $value, int &$offset): array
+    {
+        $pattern = '~&(?:#[0-9]++|#[xX][0-9a-fA-F]++|[A-Za-z][A-Za-z0-9]*+);?|\s++|[^<&\s]++|[<&]~u';
+        $token = self::htmlScan($pattern, $value, $offset)[0][0];
+        $offset += strlen($token);
+        if ($token[0] === '&' && $token !== '&') {
+            [$source, $visible] = self::htmlReference($token, $offset);
+            return [$source, $visible, ''];
+        }
+
+        return [$token, $token, ''];
+    }
+
+    private static function htmlThrough(string $terminator, string $value, int &$offset): string
+    {
+        $close = self::htmlScan($terminator, $value, $offset);
+        $start = $offset;
+        $offset = $close === [] ? strlen($value) : $close[0][1] + strlen($close[0][0]);
+
+        return substr($value, $start, $offset - $start);
+    }
+
+    /** @return array<int, array{0: string, 1: int}> */
+    private static function htmlScan(string $pattern, string $value, int $offset): array
+    {
+        if (preg_match($pattern, $value, $matches, PREG_OFFSET_CAPTURE, $offset) === false) {
+            throw new \RuntimeException('HTML tokenization failed: ' . preg_last_error_msg());
+        }
+
+        return $matches;
+    }
+
+    /**
+     * CDATA contains literal text. Escape it when emitting a truncated fragment
+     * without its delimiters. Uncut fragments retain the original section.
+     *
+     * @return \Generator<int, array{0: string, 1: string, 2: string}>
+     */
+    private static function htmlCdata(string $value, int &$offset): \Generator
+    {
+        $end = strpos($value, ']]>', $offset);
+        $body = substr($value, $offset, ($end === false ? strlen($value) : $end) - $offset);
+        $offset = $end === false ? strlen($value) : $end + 3;
+        $position = 0;
+        while ($position < strlen($body)) {
+            $text = self::htmlScan('~\s++|\S++~u', $body, $position)[0][0];
+            $position += strlen($text);
+            yield [HtmlBuilder::escape($text), $text, ''];
         }
     }
 
@@ -555,7 +620,7 @@ final class Str
      * A complete name wins over a legacy prefix. Only these HTML5 names may
      * omit the semicolon in text (https://html.spec.whatwg.org/entities.json).
      *
-     * @return array{string, string}
+     * @return array{0: string, 1: string}
      */
     private static function htmlReference(string $source, int &$offset): array
     {
@@ -643,20 +708,28 @@ final class Str
     /** @param list<string> $open */
     private static function trackHtmlTag(array &$open, string $tag): void
     {
-        if (str_starts_with($tag, '/')) {
-            $name = substr($tag, 1);
-            if (end($open) === $name) {
-                array_pop($open);
-            } elseif (count($open) <= self::MAX_HTML_TAGS) {
-                $index = array_search($name, array_reverse($open, true), true);
-                if ($index !== false) {
-                    array_splice($open, $index, 1);
-                }
+        if (!str_starts_with($tag, '/')) {
+            if ($tag !== '' && !in_array($tag, self::VOID_TAGS, true)) {
+                $open[] = $tag;
             }
             return;
         }
-        if ($tag !== '' && !in_array($tag, self::VOID_TAGS, true)) {
-            $open[] = $tag;
+
+        $name = substr($tag, 1);
+        if (end($open) === $name) {
+            array_pop($open);
+            return;
+        }
+
+        // A parent close also ends implicit children, e.g. </ul> closes its last <li>.
+        $depth = count($open);
+        if ($depth <= self::MAX_HTML_TAGS) {
+            for ($index = $depth - 1; $index >= 0; --$index) {
+                if ($open[$index] === $name) {
+                    array_splice($open, $index);
+                    break;
+                }
+            }
         }
     }
 
