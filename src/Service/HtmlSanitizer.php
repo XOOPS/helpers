@@ -44,7 +44,7 @@ final class HtmlSanitizer
 
     private static ?string $cacheDirectory = null;
 
-    /** @var array<string, \HTMLPurifier> memoized instances keyed by config signature */
+    /** @var array<string, \HTMLPurifier> memoized instances keyed by directory and directives */
     private static array $purifiers = [];
 
     /**
@@ -92,7 +92,7 @@ final class HtmlSanitizer
     }
 
     /**
-     * Memoized purifier for one directive set; null when unavailable.
+     * Memoized purifier for the selected directory and directives. Returns null when unavailable.
      *
      * @param array<string, mixed> $config HTMLPurifier directive overrides
      */
@@ -101,7 +101,9 @@ final class HtmlSanitizer
         if (!self::isAvailable()) {
             return null;
         }
-        $key = md5(serialize($config));
+        // The host can finish bootstrapping after the first call.
+        $cacheDir = self::cacheDir();
+        $key = md5(serialize([$cacheDir, $config]));
         if (isset(self::$purifiers[$key])) {
             return self::$purifiers[$key];
         }
@@ -110,8 +112,7 @@ final class HtmlSanitizer
             if (!\array_key_exists('HTML.Allowed', $config)) {
                 $purifierConfig->set('HTML.Allowed', self::DEFAULT_ALLOWED);
             }
-            $cacheDir = self::cacheDir();
-            if ('' !== $cacheDir) {
+            if ($cacheDir !== '' && Filesystem::secureDir($cacheDir) && is_writable($cacheDir)) {
                 $purifierConfig->set('Cache.SerializerPath', $cacheDir);
             } else {
                 // No writable cache dir: rebuild in-memory rather than letting
@@ -139,27 +140,19 @@ final class HtmlSanitizer
         self::$purifiers = [];
     }
 
-    /**
-     * Writable definition-cache directory, secured with an index.html guard;
-     * empty string when none can be provided.
-     */
+    /** Select the definition directory without touching disk on a cache hit. */
     private static function cacheDir(): string
     {
-        $dir = self::$cacheDirectory;
-        if ($dir === null) {
-            $root = HostDefaults::rootPath();
-            if ($root === null) {
-                return '';
-            }
-
-            $storage = HostDefaults::varPath() ?? $root . '/xoops_data';
-            $dir = rtrim(str_replace('\\', '/', $storage), '/') . '/caches/htmlpurifier';
+        if (self::$cacheDirectory !== null) {
+            return self::$cacheDirectory;
         }
 
-        if ('' === $dir || !Filesystem::secureDir($dir) || !is_writable($dir)) {
+        $root = HostDefaults::rootPath();
+        if ($root === null) {
             return '';
         }
 
-        return $dir;
+        $storage = HostDefaults::varPath() ?? $root . '/xoops_data';
+        return rtrim(str_replace('\\', '/', $storage), '/') . '/caches/htmlpurifier';
     }
 }
