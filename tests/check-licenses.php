@@ -27,10 +27,13 @@ if (proc_close($git) !== 0 || $paths === false || !str_ends_with($paths, "\0")) 
 
 $files = explode("\0", substr($paths, 0, -1));
 $errors = [];
-$gpl = '(?:GNU\h+)?(?:[AL]?GPL|(?:Lesser\h+|Affero\h+)?General\h+Public\h+License)';
+$gpl = '(?:GNU\s+)?(?:[AL]?GPL|(?:Lesser\s+|Affero\s+)?General\s+Public\s+License)';
 $version = '[-,\h]*(?:version\h*|v)?\d+(?:\.\d+)?(?:[-\h]+or[-\h]+later|-only|\+)?';
 $licenseUrl = '\(?https?://(?:www\.)?gnu\.org/licenses/\S+\)?';
-$grant = '(?:License\h*:|(?:This (?:file|program|software) is )?(?:licensed|distributed) under)';
+// Standard GPL grants can wrap anywhere, including inside the license name.
+$redistribution = '(?:This\s+(?:program|library|software|file)\s+is\s+free\s+software[;:]\s+)?'
+    . 'you\s+can\s+redistribute\s+it\s+and/or\s+modify\s+it\s+under';
+$grant = '(?:License\h*:|(?:This (?:file|program|software) is )?(?:licensed|distributed) under|' . $redistribution . ')';
 
 foreach ($files as $file) {
     $source = file_get_contents($file);
@@ -69,7 +72,7 @@ foreach ($files as $file) {
     // A standalone license name or grant is a notice. Prose may discuss other licenses.
     if (
         preg_match('/^\h*SPDX-License-Identifier\h*:(?!\h*MIT\h*\r?$)/im', $comments)
-        || preg_match('~^\h*' . $grant . '\h*(?:the (?:terms of the )?)?' . $gpl . '(?:\b|v?\d)~im', $comments)
+        || preg_match('~^\h*' . $grant . '\s*(?:the\s+(?:terms\s+of\s+the\s+)?)?' . $gpl . '(?:\b|v?\d)~im', $comments)
         || preg_match('~^\h*' . $gpl . '(?:' . $version . ')?\h*(?:' . $licenseUrl . ')?\.?\h*\r?$~im', $comments)
     ) {
         $errors[] = "$file contains an obsolete or conflicting license notice";
