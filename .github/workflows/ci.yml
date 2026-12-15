@@ -67,12 +67,25 @@ jobs:
           cat overlap.txt
           test ! -s overlap.txt
       - run: composer test:standalone
-      - name: Check the fallback without HTMLPurifier
+      - name: Check opt-in globals loaded before Composer
+        run: |
+          php -r '
+            require "tests/fixtures/other-framework.php";
+            require "src/functions.php";
+            require "vendor/autoload.php";
+            if (collect() !== "framework" || str_slug("Test") !== "test") {
+                throw new RuntimeException("Unexpected global function resolution.");
+            }'
+      - name: Check production autoload and the fallback without HTMLPurifier
         run: |
           composer install --no-dev --no-interaction --no-progress
           php -r '
             require "vendor/autoload.php";
             use Xoops\Helpers\Service\HtmlSanitizer;
+            if (!function_exists("Xoops\\Helpers\\collect") || function_exists("collect")
+                || preg_grep("/^Xoops\\\\Helpers\\\\/", get_declared_classes())) {
+                throw new RuntimeException("Expected only namespaced helper functions at startup.");
+            }
             if (HtmlSanitizer::isAvailable() || HtmlSanitizer::purify("<p>test</p>") !== null) {
                 throw new RuntimeException("Expected a null fallback without HTMLPurifier.");
             }'
@@ -105,7 +118,7 @@ jobs:
       - run: timeout 30s vendor/bin/phpunit --filter testHtmlLimitersHandleLongUnclosedMarkup --fail-on-empty-test-suite tests/Unit/Utility/StrTest.php
 
   apcu:
-    name: APCu flush
+    name: APCu cache
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -113,10 +126,11 @@ jobs:
         with:
           php-version: '8.4'
           extensions: mbstring, apcu
-          ini-values: apc.enable_cli=1
+          ini-values: apc.enable_cli=1, apc.use_request_time=0
           coverage: none
       - run: composer install --prefer-dist --no-interaction --no-progress
       - run: vendor/bin/phpunit --filter testApcu --fail-on-skipped --fail-on-empty-test-suite tests/Unit/Service/XoopsCacheAdapterTest.php
+      - run: vendor/bin/phpunit -c phpunit.standalone.xml --filter 'SimpleCacheAdapterTest.*APCu' --fail-on-empty-test-suite
 
   static-analysis:
     name: PHPStan

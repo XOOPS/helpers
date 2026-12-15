@@ -38,7 +38,7 @@ $sitename = Config::get('system.sitename');
 ## Requirements
 
 - PHP 8.2 or later with the `ext-mbstring` extension
-- No other runtime dependencies
+- Composer installs `psr/clock` ^1.0 and `psr/simple-cache` ^3.0
 
 Optional extensions for enhanced functionality:
 - `ext-intl` — locale-aware number and date formatting
@@ -230,16 +230,64 @@ by default when the requested file is missing, or `null` if neither resolves.
 | [`DefaultPathLocator`](src/Provider/DefaultPathLocator.php) | Maps to XOOPS constants |
 | [`DefaultUrlGenerator`](src/Provider/DefaultUrlGenerator.php) | Uses `XOOPS_URL`, falls back to `$_SERVER` |
 | [`XoopsCacheAdapter`](src/Provider/XoopsCacheAdapter.php) | Auto-detects: XoopsCache, APCu, or file cache |
+| [`FileCache`](src/Provider/FileCache.php) | Standalone local cache with a private directory and optional prefix |
+| [`ApcuCache`](src/Provider/ApcuCache.php) | Standalone APCu cache with a required prefix |
 | [`ArrayCache`](src/Provider/ArrayCache.php) | In-memory cache for testing |
 | [`SystemDateTimeProvider`](src/Provider/SystemDateTimeProvider.php) | System clock |
 
 On APCu, `XoopsCacheAdapter::flush()` deletes only keys starting with the adapter's
-prefix (default `xmf_`). An empty prefix makes the operation return `false` without
-deleting anything. Applications sharing APCu should use distinct, non-overlapping
+prefix (default `xmf_`). An empty prefix disables APCu access. Reads miss and
+mutations return `false`. Applications sharing APCu should use distinct, non-overlapping
 prefixes, for example `Cache::use(new XoopsCacheAdapter('site1_xmf_'))`.
-The native XOOPS and file backends still clear the whole store or cache directory.
-The file backend returns `false` if scanning or deleting an entry fails. It still
-attempts the remaining deletions, so some entries may already be gone.
+The same prefix rules apply to `ApcuCache`. Check `ApcuCache::available()` before
+using it directly. The native XOOPS backend still clears the **whole store**.
+
+### Standalone cache and clock
+
+```php
+use Xoops\Helpers\Provider\{ArrayCache, FileCache, SystemDateTimeProvider};
+use Xoops\Helpers\Psr\SimpleCacheAdapter;
+use Xoops\Helpers\Utility\Date;
+
+$cache = new SimpleCacheAdapter(new ArrayCache());
+$cache->set('article.42', ['views' => 0], new DateInterval('PT5M'));
+$views = $cache->get('article.42', ['views' => 0])['views'];
+
+$files = new FileCache(__DIR__ . '/../var/cache', 'articles');
+$files->set('article/42', ['views' => $views]);
+
+Date::useClock(new SystemDateTimeProvider()); // Accepts any PSR-20 clock.
+$now = Date::now();
+Date::resetProvider();
+```
+
+`SimpleCacheAdapter` implements PSR-16 for `ArrayCache` and `ApcuCache`.
+Keys must be nonempty strings without `{}()/\@:`. A miss returns your default,
+including in bulk reads. Stored `null` and `false` retain their values. An omitted
+or null TTL requests no expiration. Zero, negative and elapsed TTLs delete entries.
+Positive fractional intervals round up to the next whole second. Bulk writes
+reject integer keys before changing any entries. PHP converts decimal string
+array keys to integers, so use `set('123', $value)` or a generator that yields
+`'123' => $value` for such keys.
+The providers' own APIs keep their existing convention of zero for no expiration
+(or the native engine default). `Date::setProvider()` and `Date::useClock()`
+set the same clock. The last setter wins until `Date::resetProvider()`.
+
+Use a trusted private directory outside the web root for `FileCache`. On POSIX,
+use mode `0700` and the PHP process owner, including for an existing
+`caches/xmf` directory. The provider refuses shared directories and writes
+files with mode `0600`. On Windows restrict access using directory ACLs. File and
+native caches support scalars and arrays. They disable class creation on read,
+so neither qualifies for the PSR adapter. File flush removes only entries for
+the selected prefix and continues after failures. A failed scan or deletion
+returns `false`.
+
+**Upgrading from 1.x** — Both XOOPS core lines normalize punctuation in keys.
+2.0 uses `xmf2_` plus a SHA-256 digest of the serialized prefix and key pair
+for every native operation. File names now contain separate SHA-256 digests
+for the prefix and key. Expect cold misses on both stores after upgrading.
+Reads and per-key deletes leave 1.x entries alone. Let them expire or retire
+them separately after the rollback window. APCu retains its literal prefixes.
 
 ### Tier 4 — Integration (XOOPS-specific)
 
@@ -296,11 +344,27 @@ graph TD
     style T0 fill:#ffadad,stroke:#c0392b,color:#000
 ```
 
-## Optional Global Functions
+## Helper functions
+
+Composer loads the namespaced functions without loading any helper classes.
+Import the functions you use in plain PHP, XOOPS and framework applications.
+
+```php
+use function Xoops\Helpers\{collect, tap, retry};
+
+$items = retry(3, fn () => fetchFromApi(), sleepMs: 500);
+$names = collect($items)->pluck('name')->all();
+```
+
+### Optional globals for XOOPS modules
+
+In Laravel and other applications that define helpers such as `collect()`,
+`value()` or `retry()`, use the namespaced imports above and skip the global file.
+Guards preserve existing globals, whose behavior can differ.
 
 The file `src/functions.php` provides short function wrappers like `collect()`, `str()`, `pipeline()`, `tap()`, `retry()`, `env()`, etc. It is **not auto-loaded** — opt in explicitly.
 
-**Recommended pattern:** load it once in your XOOPS bootstrap, not in individual module files. This prevents redundant `require` calls across a multi-module installation:
+Load it once in your XOOPS bootstrap after Composer initialization.
 
 ```php
 // In mainfile.php or a central preload script — once per request

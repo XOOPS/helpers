@@ -18,9 +18,9 @@ namespace Xoops\Helpers\Provider;
 
 require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
-function glob(string $pattern, int $flags = 0): array|false
+function scandir(string $directory): array|false
 {
-    return $GLOBALS['failScan'] ? false : \glob($pattern, $flags);
+    return $GLOBALS['failScan'] ? false : \scandir($directory);
 }
 
 function rename(string $from, string $to): bool
@@ -46,13 +46,24 @@ foreach (json_decode($argv[1], true, 8, JSON_THROW_ON_ERROR) as $entry) {
     [$op, $key, $value] = $entry + [1 => '', 2 => null];
     $cache = new XoopsCacheAdapter();
     $failCleanup = $op === 'failCleanup';
-    if ($op === 'flush' || $failCleanup) {
+    if ($op === 'flush' || $op === 'restricted' || $failCleanup) {
         $failScan = $key === 'failScan';
         $strict = static function (int $level, string $message): never {
             throw new \ErrorException($message, 0, $level);
         };
         set_error_handler($strict);
         try {
+            if ($op === 'restricted') {
+                $files = new FileCache(sys_get_temp_dir());
+                if (ini_set('open_basedir', dirname(__DIR__, 2)) === false) {
+                    throw new \RuntimeException('Cannot restrict the fixture directory.');
+                }
+                $results = [
+                    $files->get('key'), $files->has('key'), $files->set('key', 7),
+                    $files->forget('key'), $files->flush(),
+                ];
+                continue;
+            }
             $results[] = $failCleanup ? $cache->set($key, $value) : $cache->flush();
             if ($failCleanup) {
                 $results[] = $diagnostics;

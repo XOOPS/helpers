@@ -22,7 +22,7 @@ use Xoops\Helpers\Utility\Filesystem;
  * Tries backends in order of preference:
  * 1. XoopsCache (native XOOPS cache, if available)
  * 2. APCu (if extension loaded and enabled)
- * 3. File-based cache (always available)
+ * 3. File-based cache (when private storage is available)
  *
  * The file cache stores serialized data with expiration timestamps
  * in XOOPS_VAR_PATH/caches/xmf/ (or a per-user system temp directory).
@@ -33,6 +33,8 @@ use Xoops\Helpers\Utility\Filesystem;
  */
 class XoopsCacheAdapter implements CacheLookupInterface
 {
+    use CacheOperations;
+
     /** Starts every native-cache entry this adapter writes; base64(serialize($value)) follows. */
     private const NATIVE_TAG = 'xmf1:';
 
@@ -87,22 +89,11 @@ class XoopsCacheAdapter implements CacheLookupInterface
      */
     private function readEntry(string $key): array
     {
-        $prefixed = $this->prefix . $key;
-
         if (class_exists('XoopsCache', false)) {
-            $raw = \XoopsCache::read($prefixed);
-
-            return $this->decodeNative($raw);
+            return $this->decodeNative(\XoopsCache::read($this->nativeKey($key)));
         }
 
-        if ($this->apcuAvailable()) {
-            $success = false;
-            $value = apcu_fetch($prefixed, $success);
-
-            return ['found' => $success, 'value' => $success ? $value : null];
-        }
-
-        return $this->fileGet($prefixed);
+        return $this->fallback()?->lookup($key) ?? ['found' => false, 'value' => null];
     }
 
     public function set(string $key, mixed $value, int $ttl = 3600): bool
@@ -111,61 +102,49 @@ class XoopsCacheAdapter implements CacheLookupInterface
             return $this->forget($key);
         }
 
-        $prefixed = $this->prefix . $key;
-
         if (class_exists('XoopsCache', false)) {
             $payload = self::NATIVE_TAG . base64_encode(serialize($value));
 
-            return \XoopsCache::write($prefixed, $payload, $ttl);
+            return \XoopsCache::write($this->nativeKey($key), $payload, $ttl);
         }
 
-        if ($this->apcuAvailable()) {
-            return apcu_store($prefixed, $value, $ttl);
-        }
-
-        return $this->fileSet($prefixed, $value, $ttl);
+        return $this->fallback()?->set($key, $value, $ttl) ?? false;
     }
 
     public function forget(string $key): bool
     {
-        $prefixed = $this->prefix . $key;
-
         if (class_exists('XoopsCache', false)) {
-            return \XoopsCache::delete($prefixed);
+            return \XoopsCache::delete($this->nativeKey($key));
         }
 
-        if ($this->apcuAvailable()) {
-            return apcu_delete($prefixed);
-        }
-
-        return $this->fileForget($prefixed);
+        return $this->fallback()?->forget($key) ?? true;
     }
 
-    /**
-     * APCu clears only this prefix. Native XOOPS and file backends still
-     * clear the whole backing store or fallback directory. The file backend
-     * attempts every deletion and reports a failed scan or deletion as false.
-     */
+    /** Native XOOPS clears the whole store. Fallbacks clear only their prefix. */
     public function flush(): bool
     {
         if (class_exists('XoopsCache', false)) {
-            // clear() is an instance method on the core class; read/write/delete are static.
             return \XoopsCache::getInstance()->clear();
         }
 
-        return $this->apcuAvailable() ? $this->apcuFlush() : $this->fileFlush();
+        return $this->fallback()?->flush() ?? true;
     }
 
-    private function apcuFlush(): bool
+    private function fallback(): ?CacheLookupInterface
     {
-        if ($this->prefix === '' || !class_exists(\APCUIterator::class, false)) {
-            return false;
+        if (ApcuCache::available()) {
+            return new ApcuCache($this->prefix);
         }
 
-        $pattern = '~^' . preg_quote($this->prefix, '~') . '~';
+        $directory = $this->cacheDir();
 
-        // APCu returns a boolean for iterators and a list of failed keys for arrays.
-        return apcu_delete(new \APCUIterator($pattern, APC_ITER_KEY)) === true;
+        return $directory === null ? null : new FileCache($directory, $this->prefix);
+    }
+
+    /** The core normalizes punctuation. Never read ambiguous 1.x concatenated keys. */
+    private function nativeKey(string $key): string
+    {
+        return 'xmf2_' . hash('sha256', serialize([$this->prefix, $key]));
     }
 
     /**
@@ -223,169 +202,6 @@ class XoopsCacheAdapter implements CacheLookupInterface
         return static::class === self::class ? $this->readEntry($key)['found'] : $this->get($key) !== null;
     }
 
-    public function many(array $keys, mixed $default = null): array
-    {
-        $result = [];
-
-        foreach ($keys as $key) {
-            ['found' => $found, 'value' => $value] = $this->lookup($key);
-            $result[$key] = $found ? $value : $default;
-        }
-
-        return $result;
-    }
-
-    public function putMany(array $values, int $ttl = 3600): bool
-    {
-        $success = true;
-
-        foreach ($values as $key => $value) {
-            if (!$this->set($key, $value, $ttl)) {
-                $success = false;
-            }
-        }
-
-        return $success;
-    }
-
-    // ── File cache backend ─────────────────────────────────
-
-    /**
-     * @return array{found: bool, value: mixed}
-     */
-    private function fileGet(string $key): array
-    {
-        $dir = $this->cacheDir();
-
-        if ($dir === null) {
-            return ['found' => false, 'value' => null];
-        }
-
-        $file = $this->cacheFilePath($dir, $key);
-
-        if (!file_exists($file)) {
-            return ['found' => false, 'value' => null];
-        }
-
-        $content = @file_get_contents($file);
-
-        if ($content === false) {
-            return ['found' => false, 'value' => null];
-        }
-
-        // File backend only supports scalar/array payloads — disallow object instantiation
-        $data = @unserialize($content, ['allowed_classes' => false]);
-
-        if (!is_array($data) || !array_key_exists('value', $data)) {
-            return ['found' => false, 'value' => null];
-        }
-
-        // Old writers could overflow an integer deadline to a float.
-        $expires = $data['expires'] ?? null;
-
-        if (!is_int($expires) && !(is_float($expires) && is_finite($expires))) {
-            return ['found' => false, 'value' => null];
-        }
-
-        if ($expires !== 0 && $expires <= time()) {
-            // Do not unlink on read: a concurrent writer may already be renaming a fresh
-            // entry into place; set()/forget()/flush() replace stale entries atomically.
-            return ['found' => false, 'value' => null];
-        }
-
-        return ['found' => true, 'value' => $data['value']];
-    }
-
-    private function fileSet(string $key, mixed $value, int $ttl): bool
-    {
-        $dir = $this->cacheDir();
-
-        if ($dir === null) {
-            return false;
-        }
-
-        if (!Filesystem::mkdir($dir, 0755, true)) {
-            return false;
-        }
-
-        $now = time();
-        $payload = serialize([
-            'value' => $value,
-            'expires' => $ttl > 0 ? $now + min($ttl, PHP_INT_MAX - $now) : 0,
-        ]);
-
-        // Write a freshly, exclusively created file and rename it over the entry:
-        // rename() replaces whatever sits at the entry name, a symlink included,
-        // instead of writing through it the way file_put_contents() would.
-        $tmp = $dir . '/' . bin2hex(random_bytes(8)) . '.tmp';
-        set_error_handler(static fn (): bool => true, E_WARNING);
-        try {
-            $handle = fopen($tmp, 'xb');
-            if ($handle === false) {
-                return false;
-            }
-
-            $written = fwrite($handle, $payload) === strlen($payload);
-            if (fclose($handle) && $written && rename($tmp, $this->cacheFilePath($dir, $key))) {
-                return true;
-            }
-
-            if (!unlink($tmp)) {
-                error_log('XOOPS Helpers could not remove a temporary cache file.');
-            }
-
-            return false;
-        } finally {
-            restore_error_handler();
-        }
-    }
-
-    private function fileForget(string $key): bool
-    {
-        $dir = $this->cacheDir();
-
-        if ($dir === null) {
-            return true;
-        }
-
-        $file = $this->cacheFilePath($dir, $key);
-
-        if (file_exists($file)) {
-            return @unlink($file);
-        }
-
-        return true;
-    }
-
-    private function fileFlush(): bool
-    {
-        // A caller's throwing warning handler must not stop the remaining deletions.
-        set_error_handler(static fn (): bool => true, E_WARNING);
-        try {
-            $dir = $this->cacheDir();
-
-            if ($dir === null || !is_dir($dir)) {
-                return true;
-            }
-
-            $files = glob($dir . '/*.cache', GLOB_ERR);
-            if ($files === false) {
-                return false;
-            }
-
-            $success = true;
-            foreach ($files as $file) {
-                if (!unlink($file)) {
-                    $success = false;
-                }
-            }
-
-            return $success;
-        } finally {
-            restore_error_handler();
-        }
-    }
-
     /**
      * Cache directory, or null when no trustworthy one is available (run uncached).
      */
@@ -413,7 +229,7 @@ class XoopsCacheAdapter implements CacheLookupInterface
         $uid = posix_geteuid();
         $dir = sys_get_temp_dir() . '/xmf_cache_' . $uid;
 
-        if (!@mkdir($dir, 0700) && !is_dir($dir)) {
+        if (!Filesystem::mkdir($dir, 0700, false)) {
             return null;
         }
 
@@ -430,15 +246,5 @@ class XoopsCacheAdapter implements CacheLookupInterface
         }
 
         return $dir;
-    }
-
-    private function cacheFilePath(string $dir, string $key): string
-    {
-        return $dir . '/' . hash('sha256', $key) . '.cache';
-    }
-
-    private function apcuAvailable(): bool
-    {
-        return extension_loaded('apcu') && function_exists('apcu_enabled') && apcu_enabled();
     }
 }

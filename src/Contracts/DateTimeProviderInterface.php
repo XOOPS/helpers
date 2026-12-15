@@ -12,7 +12,7 @@ declare(strict_types=1);
 
 namespace Xoops\Helpers\Contracts;
 
-use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 
 /**
  * Contract for providing the current date/time.
@@ -20,10 +20,6 @@ use DateTimeImmutable;
  * Allows the Date utility to be tested with fixed
  * or deterministic time sources.
  */
-interface DateTimeProviderInterface
+interface DateTimeProviderInterface extends ClockInterface
 {
-    /**
-     * Get the current date and time.
-     */
-    public function now(): DateTimeImmutable;
 }

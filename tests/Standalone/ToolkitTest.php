@@ -41,7 +41,7 @@ final class ToolkitTest extends TestCase
                 continue;
             }
             $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-            if ($path === 'src/functions.php' || HostLayer::contains($path)) {
+            if (in_array($path, ['src/functions.php', 'src/functions-namespaced.php'], true) || HostLayer::contains($path)) {
                 continue;
             }
             $class = 'Xoops\\Helpers\\' . str_replace('/', '\\', substr($path, 4, -4));

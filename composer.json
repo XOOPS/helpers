@@ -12,7 +12,9 @@
     ],
     "require": {
         "php": ">=8.2",
-        "ext-mbstring": "*"
+        "ext-mbstring": "*",
+        "psr/clock": "^1.0",
+        "psr/simple-cache": "^3.0"
     },
     "require-dev": {
         "ezyang/htmlpurifier": "^4.18",
@@ -29,7 +31,8 @@
     "autoload": {
         "psr-4": {
             "Xoops\\Helpers\\": "src/"
-        }
+        },
+        "files": ["src/functions-namespaced.php"]
     },
     "autoload-dev": {
         "psr-4": {
