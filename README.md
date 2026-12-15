@@ -12,12 +12,13 @@ Use PHP 8.2 or later with `ext-mbstring` and Composer. Test RC1 in an empty
 project or a separate copy of your application. Keep production sites on
 their current 1.x constraint while testing.
 
+Until RC1 appears on Packagist, use `composer require "xoops/helpers:2.0.x-dev"`
+to try the latest `master`. Once RC1 is available, pin the release candidate
+with the following command.
+
 ```bash
 composer require "xoops/helpers:2.0.0-RC1"
 ```
-
-This command selects RC1 once it is published on Packagist. For ongoing
-development, `2.0.x-dev` follows `master`.
 
 Save this as `example.php` beside `vendor/` and run `php example.php`.
 The requested destination is off site, so the link points to the local catalog.

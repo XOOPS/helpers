@@ -7,6 +7,10 @@ both accept `^1.2 || ^2.0`. SmartyExtensions RC2 is a prerelease. A project
 that accepts only stable releases will need to wait for a compatible stable
 version or explicitly select the RC in a test installation.
 
+Until Helpers RC1 appears on Packagist, use `2.0.x-dev` in place of
+`2.0.0-RC1` for **Helpers only** in the commands below. This tests the
+latest `master`. Keep the two consumer versions as shown.
+
 ## Upgrade both consumers together
 
 ModuleTools v1.8.0 and SmartyExtensions v2.0.0-RC1 each require Helpers

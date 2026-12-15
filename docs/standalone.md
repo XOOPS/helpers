@@ -1,7 +1,10 @@
 # Using Helpers without XOOPS
 
-From an empty project with PHP 8.2+ and `ext-mbstring`, run
-`composer require "xoops/helpers:2.0.0-RC1"` to test the first release candidate.
+Start in an empty project with PHP 8.2+ and `ext-mbstring`.
+Until RC1 appears on Packagist, run `composer require "xoops/helpers:2.0.x-dev"`
+to test the latest `master`. Once available, pin RC1 with
+`composer require "xoops/helpers:2.0.0-RC1"`.
+
 Save the PHP examples next to `vendor/`. Start each script with `<?php` and
 `require __DIR__ . '/vendor/autoload.php';` unless your framework loads Composer.
 
