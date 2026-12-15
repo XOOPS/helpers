@@ -15,6 +15,7 @@ namespace Xoops\Helpers\Utility;
 use DateInterval;
 use DatePeriod;
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Xoops\Helpers\Contracts\DateTimeProviderInterface;
 use Xoops\Helpers\Provider\SystemDateTimeProvider;
 
@@ -28,14 +29,19 @@ use Xoops\Helpers\Provider\SystemDateTimeProvider;
  */
 final class Date
 {
-    private static ?DateTimeProviderInterface $provider = null;
+    private static ?ClockInterface $provider = null;
 
     /**
      * Inject a custom DateTime provider (useful for testing).
      */
     public static function setProvider(DateTimeProviderInterface $provider): void
     {
-        self::$provider = $provider;
+        self::useClock($provider);
+    }
+
+    public static function useClock(ClockInterface $clock): void
+    {
+        self::$provider = $clock;
     }
 
     /**
@@ -171,7 +177,7 @@ final class Date
         return (int) (new DateTimeImmutable($birthDate))->diff(self::now())->y;
     }
 
-    private static function getProvider(): DateTimeProviderInterface
+    private static function getProvider(): ClockInterface
     {
         return self::$provider ??= new SystemDateTimeProvider();
     }

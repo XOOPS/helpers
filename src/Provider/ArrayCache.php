@@ -22,13 +22,10 @@ use Xoops\Helpers\Contracts\CacheLookupInterface;
  */
 final class ArrayCache implements CacheLookupInterface
 {
+    use CacheOperations;
+
     /** @var array<string, array{value: mixed, expires: int}> */
     private array $store = [];
-
-    public function get(string $key): mixed
-    {
-        return $this->lookup($key)['value'];
-    }
 
     /**
      * @return array{found: bool, value: mixed}
@@ -75,32 +72,6 @@ final class ArrayCache implements CacheLookupInterface
     public function flush(): bool
     {
         $this->store = [];
-
-        return true;
-    }
-
-    public function has(string $key): bool
-    {
-        return $this->lookup($key)['found'];
-    }
-
-    public function many(array $keys, mixed $default = null): array
-    {
-        $result = [];
-
-        foreach ($keys as $key) {
-            ['found' => $found, 'value' => $value] = $this->lookup($key);
-            $result[$key] = $found ? $value : $default;
-        }
-
-        return $result;
-    }
-
-    public function putMany(array $values, int $ttl = 3600): bool
-    {
-        foreach ($values as $key => $value) {
-            $this->set($key, $value, $ttl);
-        }
 
         return true;
     }

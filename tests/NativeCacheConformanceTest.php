@@ -50,6 +50,28 @@ final class NativeCacheConformanceTest extends TestCase
         }
     }
 
+    public function testNativeKeysSurviveCoreNormalizationAndIgnoreLegacyEntries(): void
+    {
+        $cache = new XoopsCacheAdapter('ab');
+        $other = new XoopsCacheAdapter('a');
+        $old = 'xmf1:' . base64_encode(serialize('legacy'));
+        self::assertTrue(\XoopsCache::write('abc', $old, 60));
+        self::assertFalse($cache->has('c'));
+        self::assertFalse($other->has('bc'));
+        self::assertTrue($other->set('bc', 'other'));
+        $keys = ['c', 'a.b', 'a_b', 'a/b', 'a\\b', 'A.B', '日本語', str_repeat('a', 64)];
+        foreach ($keys as $key) {
+            self::assertTrue($cache->set($key, $key));
+        }
+        foreach ($keys as $key) {
+            self::assertSame($key, $cache->get($key));
+            self::assertTrue($cache->forget($key));
+            self::assertFalse($cache->has($key));
+        }
+        self::assertSame('other', $other->get('bc'));
+        self::assertSame($old, \XoopsCache::read('abc'));
+    }
+
     /** Known issue: an empty subclass treats a stored null as absent. */
     public function testInheritedLookupMissesStoredNullButFindsFalse(): void
     {
@@ -67,7 +89,7 @@ final class NativeCacheConformanceTest extends TestCase
     {
         $adapter = new XoopsCacheAdapter();
         self::assertTrue($adapter->set('boundary', 7));
-        $files = glob($this->dir . '/*boundary.php');
+        $files = glob($this->dir . '/*xmf2_*.php');
         self::assertCount(1, $files);
         $path = $files[0];
         $record = file_get_contents($path);
@@ -91,7 +113,7 @@ final class NativeCacheConformanceTest extends TestCase
     public function testTrailingBytesAreAcceptedOnlyOnPhp82(): void
     {
         $adapter = new XoopsCacheAdapter();
-        self::assertTrue(\XoopsCache::write('xmf_damaged', 'xmf1:' . base64_encode('i:7;extra'), 60));
+        self::assertTrue(\XoopsCache::write('xmf2_' . hash('sha256', serialize(['xmf_', 'damaged'])), 'xmf1:' . base64_encode('i:7;extra'), 60));
         $expected = PHP_VERSION_ID < 80300 ? ['found' => true, 'value' => 7] : ['found' => false, 'value' => null];
         self::assertSame($expected, $adapter->lookup('damaged'));
     }

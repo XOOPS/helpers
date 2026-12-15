@@ -18,9 +18,9 @@ namespace Xoops\Helpers\Provider;
 
 require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
-function glob(string $pattern, int $flags = 0): array|false
+function scandir(string $directory): array|false
 {
-    return $GLOBALS['failScan'] ? false : \glob($pattern, $flags);
+    return $GLOBALS['failScan'] ? false : \scandir($directory);
 }
 
 function rename(string $from, string $to): bool

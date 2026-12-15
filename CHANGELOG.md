@@ -8,12 +8,23 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Added
 
+- Composer loads all 31 functions in `Xoops\Helpers`. The optional global wrappers
+  keep their signatures and defer to existing global functions.
+- Standalone `FileCache` and `ApcuCache` providers and a PSR-16 adapter for
+  `ArrayCache` and `ApcuCache`. File and native caches retain restricted object reads.
+- `Date::useClock()` accepts PSR-20 clocks. Existing date providers remain compatible.
+  Composer now requires `psr/clock` ^1.0 and `psr/simple-cache` ^3.0.
+
 - `Utility\Redirect` and `Utility\LocalizedFile` provide standalone versions
   of the redirect and language-file helpers. The existing facade signatures remain available.
 - `HtmlSanitizer::useCacheDirectory()` sets the definition cache directory.
   Pass `null` to restore automatic detection or an empty string for in-memory definitions.
 
 ### Changed
+
+- Native and file cache keys now separate prefixes from keys. Both stores
+  start cold after upgrading. File flush is scoped to one prefix. Native
+  XOOPS flush still clears the entire store.
 
 - Default paths that need a missing or empty installation root now throw
   `LogicException`. Independent storage and upload paths remain usable.

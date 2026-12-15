@@ -15,6 +15,7 @@ namespace Xoops\Helpers\Tests\Unit\Service;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
+use Xoops\Helpers\Provider\ApcuCache;
 use Xoops\Helpers\Provider\XoopsCacheAdapter;
 
 /**
@@ -33,10 +34,13 @@ final class XoopsCacheAdapterTest extends TestCase
         $similar = $id . 'siteX1~one';
         $embedded = 'other-' . $prefix . 'one';
         $cache = new XoopsCacheAdapter($prefix);
+        $direct = new ApcuCache($prefix);
 
         try {
             self::assertTrue($cache->set('one', 1));
-            self::assertTrue($cache->set('two', 2));
+            self::assertSame(1, $direct->get('one'));
+            self::assertTrue($direct->set('two', 2));
+            self::assertSame(2, $cache->get('two'));
             self::assertTrue(apcu_store($similar, 3));
             self::assertTrue(apcu_store($embedded, 4));
 
@@ -51,6 +55,11 @@ final class XoopsCacheAdapterTest extends TestCase
         }
     }
 
+    private static function nativeKey(string $key): string
+    {
+        return 'xmf2_' . hash('sha256', serialize(['xmf_', $key]));
+    }
+
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testNativeBranchRoutesEveryOperationThroughXoopsCache(): void
@@ -59,14 +68,17 @@ final class XoopsCacheAdapterTest extends TestCase
 
         $cache = new XoopsCacheAdapter();
 
+        \XoopsCache::$store['xmf_a'] = 'xmf1:' . base64_encode(serialize('legacy'));
+        self::assertFalse($cache->has('a'));
         self::assertTrue($cache->set('a', 'one'));
         self::assertTrue($cache->set('b', 'two'));
         self::assertSame('one', $cache->get('a'));
-        self::assertArrayHasKey('xmf_a', \XoopsCache::$store);
+        self::assertArrayHasKey(self::nativeKey('a'), \XoopsCache::$store);
 
         self::assertTrue($cache->forget('a'));
         self::assertNull($cache->get('a'));
 
+        self::assertArrayHasKey('xmf_a', \XoopsCache::$store);
         self::assertTrue($cache->flush());
         self::assertSame([], \XoopsCache::$store);
         self::assertNull($cache->get('b'));
@@ -100,14 +112,14 @@ final class XoopsCacheAdapterTest extends TestCase
         $cache = new XoopsCacheAdapter();
 
         // The array shape written by 1.1.1 and earlier.
-        \XoopsCache::$store['xmf_old'] = ['__xmf_hit' => true, 'value' => 'v'];
-        \XoopsCache::$store['xmf_other'] = 'plain string';
-        \XoopsCache::$store['xmf_damaged'] = 'xmf1:%%%';
-        \XoopsCache::$store['xmf_garbled'] = 'xmf1:' . base64_encode('a:1:{i:0;s:9:"short";}');
+        \XoopsCache::$store[self::nativeKey('old')] = ['__xmf_hit' => true, 'value' => 'v'];
+        \XoopsCache::$store[self::nativeKey('other')] = 'plain string';
+        \XoopsCache::$store[self::nativeKey('damaged')] = 'xmf1:%%%';
+        \XoopsCache::$store[self::nativeKey('garbled')] = 'xmf1:' . base64_encode('a:1:{i:0;s:9:"short";}');
         // unserialize() warns but still returns PHP_INT_MAX here, on every supported PHP.
-        \XoopsCache::$store['xmf_overflow'] = 'xmf1:' . base64_encode('i:999999999999999999999999;');
-        \XoopsCache::$store['xmf_empty'] = 'xmf1:';
-        \XoopsCache::$store['xmf_object'] = 'xmf1:' . base64_encode(serialize(new \ArrayObject([1])));
+        \XoopsCache::$store[self::nativeKey('overflow')] = 'xmf1:' . base64_encode('i:999999999999999999999999;');
+        \XoopsCache::$store[self::nativeKey('empty')] = 'xmf1:';
+        \XoopsCache::$store[self::nativeKey('object')] = 'xmf1:' . base64_encode(serialize(new \ArrayObject([1])));
 
         self::assertNull($cache->get('old'));
         self::assertNull($cache->get('other'));

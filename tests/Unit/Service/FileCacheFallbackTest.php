@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Xoops\Helpers\Tests\Unit\Service;
 
 use PHPUnit\Framework\TestCase;
+use Xoops\Helpers\Provider\FileCache;
 use Xoops\Helpers\Utility\Filesystem;
 
 /**
@@ -52,14 +53,15 @@ final class FileCacheFallbackTest extends TestCase
         $dir = $this->posixCacheDir();
         self::assertTrue(mkdir($dir, 0700));
         $sentinel = $this->tmp . '/sentinel.txt';
-        file_put_contents($sentinel, 'untouched');
-        $entry = $dir . '/' . hash('sha256', 'xmf_k') . '.cache';
+        $content = serialize(['expires' => 0, 'value' => 'untouched']);
+        file_put_contents($sentinel, $content);
+        $entry = $dir . '/' . hash('sha256', 'xmf_') . '-' . hash('sha256', 'k') . '.cache';
         if (!@symlink($sentinel, $entry)) {
             self::markTestSkipped('symlinks not supported in this environment');
         }
 
-        self::assertSame([true, 'v'], $this->runOps([['set', 'k', 'v'], ['get', 'k']]));
-        self::assertSame('untouched', file_get_contents($sentinel));
+        self::assertSame([null, true, 'v'], $this->runOps([['get', 'k'], ['set', 'k', 'v'], ['get', 'k']]));
+        self::assertSame($content, file_get_contents($sentinel));
         self::assertFalse(is_link($entry));
     }
 
@@ -74,6 +76,11 @@ final class FileCacheFallbackTest extends TestCase
         }
 
         self::assertSame([false, null], $this->runOps([['set', 'k', 'v'], ['get', 'k']]));
+        $direct = new FileCache($dir . '/');
+        self::assertFalse($direct->set('k', 'v'));
+        self::assertFalse($direct->has('k'));
+        self::assertFalse($direct->forget('k'));
+        self::assertFalse($direct->flush());
         self::assertSame([], glob($elsewhere . '/*'));
     }
 
@@ -136,12 +143,13 @@ final class FileCacheFallbackTest extends TestCase
             : $this->posixCacheDir();
         self::assertTrue(mkdir($dir, 0700));
         // Sort before the hashed entry. unlink() cannot remove a directory.
-        self::assertTrue(mkdir($dir . '/!blocked.cache'));
+        $blocked = $dir . '/' . hash('sha256', 'xmf_') . '-' . str_repeat('0', 64) . '.cache';
+        self::assertTrue(mkdir($blocked));
         self::assertSame(
             [true, false, null],
             $this->runOps([['set', 'good', 'value'], ['flush'], ['get', 'good']]),
         );
-        self::assertTrue(rmdir($dir . '/!blocked.cache'));
+        self::assertTrue(rmdir($blocked));
         self::assertSame(
             [true, false, 'value', true, null, true],
             $this->runOps([['set', 'k', 'value'], ['flush', 'failScan'], ['get', 'k'], ['flush'], ['get', 'k'], ['flush']]),
