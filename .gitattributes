@@ -15,24 +15,23 @@
 *.yaml text eol=lf
 *.neon text eol=lf
 
-# Exclude from distribution archives (composer --prefer-dist)
-/.github/          export-ignore
-/tests/            export-ignore
-/docs export-ignore
-.github/ export-ignore
-.gitattributes export-ignore
-.gitignore export-ignore
-.editorconfig export-ignore
-.scrutinizer.yml export-ignore
-phpunit.xml       export-ignore
-phpunit.standalone.xml export-ignore
-phpstan.neon      export-ignore
-phpstan.architecture.neon export-ignore
-stubs/            export-ignore
-qodana.yaml export-ignore
-renovate.json export-ignore
-.coderabbit.yaml export-ignore
-sonar-project.properties export-ignore
-CHANGELOG.md export-ignore
-TUTORIAL.md       export-ignore
-CLAUDE.md export-ignore
+# Ship the runtime sources, Composer manifest, README and MIT license.
+/.github                   export-ignore
+/docs                      export-ignore
+/stubs                     export-ignore
+/tests                     export-ignore
+/.coderabbit.yaml          export-ignore
+/.editorconfig             export-ignore
+/.gitattributes            export-ignore
+/.gitignore                export-ignore
+/.scrutinizer.yml          export-ignore
+/.sonarcloud.properties    export-ignore
+/CHANGELOG.md              export-ignore
+/CODEOWNERS                export-ignore
+/CONTRIBUTING.md           export-ignore
+/SECURITY.md               export-ignore
+/SUPPORT.md                export-ignore
+/phpstan.architecture.neon export-ignore
+/phpstan.neon              export-ignore
+/phpunit.standalone.xml    export-ignore
+/phpunit.xml               export-ignore

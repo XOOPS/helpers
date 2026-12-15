@@ -1,6 +1,6 @@
 # XOOPS Helpers
 
-Convention-over-configuration utility and service helpers for XOOPS CMS development.
+PHP helpers for strings, collections, files, PSR-16 caching and PSR-20 clocks, with optional XOOPS CMS integration.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg)](https://www.php.net/)
@@ -475,7 +475,7 @@ Date::resetProvider();
 ## Contributing
 
 Run `composer check` for the host and standalone test suites, PHPStan and the
-[architecture checks](CONTRIBUTING.md#local-checks).
+[architecture checks](https://github.com/XOOPS/helpers/blob/master/CONTRIBUTING.md#local-checks).
 
 Contributions are welcome. Please follow XOOPS coding standards:
 - `declare(strict_types=1)` in every file
@@ -486,7 +486,7 @@ Contributions are welcome. Please follow XOOPS coding standards:
 
 ## Documentation
 
-See [TUTORIAL.md](TUTORIAL.md) for a comprehensive guide with before/after comparisons from real XOOPS Core and module code.
+See [TUTORIAL.md](https://github.com/XOOPS/helpers/blob/master/docs/TUTORIAL.md) for a comprehensive guide with before/after comparisons from real XOOPS Core and module code.
 
 ## License
 

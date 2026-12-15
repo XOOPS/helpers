@@ -34,6 +34,15 @@ The rule permits one constant per method in that class. Only `rootPath()`,
 `varPath()`, `siteUrl()` and `environment()` may read `XOOPS_ROOT_PATH`,
 `XOOPS_VAR_PATH`, `XOOPS_URL` and `XOOPS_ENVIRONMENT` respectively.
 
+## License and distribution checks
+
+From the repository root, run `php tests/check-licenses.php` after staging new
+PHP files. The first PHPDoc block in each tracked PHP file must include the
+XOOPS Project copyright and MIT notice shown in `src/Utility/Arr.php`.
+
+CI extracts a Git archive, checks that it contains only `src/`, `LICENSE`,
+`README.md` and `composer.json`, then installs it without development dependencies.
+
 ## Coding expectations
 
 - Use `declare(strict_types=1)` in PHP files.

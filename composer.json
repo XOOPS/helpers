@@ -1,9 +1,9 @@
 {
     "name": "xoops/helpers",
-    "description": "Convention-over-configuration utility and service helpers for XOOPS CMS development",
+    "description": "Standalone PHP utilities for strings, collections and files, with PSR-16 caching, PSR-20 clocks and XOOPS CMS integration",
     "type": "library",
     "license": "MIT",
-    "keywords": ["xoops", "helpers", "utility", "cms"],
+    "keywords": ["xoops", "helpers", "utilities", "collections", "filesystem", "cache", "psr-16", "psr-20", "cms"],
     "authors": [
         {
             "name": "XOOPS Development Team",

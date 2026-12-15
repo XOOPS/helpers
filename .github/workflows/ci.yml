@@ -76,9 +76,18 @@ jobs:
             if (collect() !== "framework" || str_slug("Test") !== "test") {
                 throw new RuntimeException("Unexpected global function resolution.");
             }'
-      - name: Check production autoload and the fallback without HTMLPurifier
+      - name: Verify the distribution and test production autoload without HTMLPurifier
+        shell: bash
         run: |
-          composer install --no-dev --no-interaction --no-progress
+          dist="$(mktemp -d)"
+          git archive --format=tar HEAD | tar -xf - -C "$dist"
+          diff -u <(printf '%s\n' LICENSE README.md composer.json src) <(LC_ALL=C ls -A1 "$dist")
+          cmp LICENSE "$dist/LICENSE"
+          cmp README.md "$dist/README.md"
+          cmp composer.json "$dist/composer.json"
+          diff -r --no-dereference src "$dist/src"
+          cd "$dist"
+          composer install --no-dev --prefer-dist --no-interaction --no-progress
           php -r '
             require "vendor/autoload.php";
             use Xoops\Helpers\Service\HtmlSanitizer;
@@ -101,6 +110,37 @@ jobs:
           extensions: mbstring
           coverage: none
       - run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Verify PHP copyright and license notices
+        run: php tests/check-licenses.php
+      - name: Distinguish explanatory comments from conflicting notices
+        shell: bash
+        run: |
+          probe="$(mktemp -d)"
+          git init -q "$probe"
+          mkdir "$probe/tests"
+          cp tests/check-licenses.php "$probe/tests/"
+          cp src/Utility/Arr.php "$probe/example.php"
+          cd "$probe"
+          git add example.php
+          echo '// Earlier releases used GPL. Example: SPDX-License-Identifier: Apache-2.0' >> example.php
+          php tests/check-licenses.php
+          notices=(
+            'GNU GPLv2'
+            'SPDX-License-Identifier: Apache-2.0'
+            'This program is free software; you can redistribute it and/or modify
+           * it under the terms of the GNU General Public License as published by
+           * the Free Software Foundation; either version 2 of the License, or
+           * (at your option) any later version.'
+          )
+          for notice in "${notices[@]}"; do
+            git show :example.php > example.php
+            echo "/* $notice */" >> example.php
+            if php tests/check-licenses.php 2> errors; then
+              echo "Accepted conflicting notice: $notice"
+              exit 1
+            fi
+            grep -F 'example.php contains an obsolete or conflicting license notice' errors
+          done
       - run: composer architecture -- --no-progress
 
   performance:
