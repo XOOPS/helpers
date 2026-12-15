@@ -2,7 +2,9 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest development branch and the latest published release line when feasible.
+We apply security fixes to affected [supported versions](SUPPORT.md)
+and the development branch when feasible. The 1.x maintenance line
+remains supported during 2.0 testing.
 
 ## Reporting a vulnerability
 

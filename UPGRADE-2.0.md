@@ -2,8 +2,8 @@
 
 This guide compares v2.0.0-RC1 with v1.2.1. The package is still
 `xoops/helpers`, the namespace is `Xoops\Helpers` and the license is still
-[MIT](LICENSE). Earlier tags retain their original licenses. The `1.x` branch
-receives maintenance fixes.
+[MIT](LICENSE). Earlier tags retain their original licenses. See the
+[support policy](SUPPORT.md) for the 1.x maintenance line.
 
 ## Before updating
 
@@ -18,10 +18,7 @@ receives maintenance fixes.
    Helpers 1.x. Check bundled copies as well as the root manifest. Keep
    XOOPS 2.7 on 1.x. See the [consumer upgrade checks](docs/compatibility.md)
    for a joint update when both packages are installed.
-4. For a Helpers-only update in the test project, choose one version.
-   Until RC1 appears on Packagist, test the latest `master` with
-   `composer require "xoops/helpers:2.0.x-dev" --no-install --no-scripts --no-plugins`.
-   Once RC1 is available, run
+4. For a Helpers-only update in the test project, run
    `composer require "xoops/helpers:2.0.0-RC1" --no-install --no-scripts --no-plugins`.
    Review the manifest, lockfile and full commit
    shown by `composer show --locked xoops/helpers`. Install the reviewed
