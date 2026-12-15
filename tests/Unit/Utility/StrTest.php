@@ -157,6 +157,8 @@ final class StrTest extends TestCase
         self::assertSame('<b>One <i x=y />two…</i></b>', Str::limitHtmlWords('<b>One <i x=y />two three</b>', 2));
         self::assertSame('<b/>One...</b>', Str::limitHtml('<b/>One two', 3));
         self::assertSame('<svg><script/></svg>One…', Str::limitHtmlWords('<svg><script/></svg>One two', 1));
+        self::assertSame('<svg><g id=x/>One…</g></svg>', Str::limitHtmlWords('<svg><g id=x/>One two', 1));
+        self::assertSame('<svg><g id=x />One…</svg>', Str::limitHtmlWords('<svg><g id=x />One two', 1));
         self::assertSame(
             '<svg><foreignObject><i/>One…</i></foreignobject></svg>',
             Str::limitHtmlWords('<svg><foreignObject><i/>One two', 1),

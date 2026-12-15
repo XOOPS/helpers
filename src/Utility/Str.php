@@ -564,11 +564,9 @@ final class Str
 
             return [$reference, self::numericReference($reference)];
         }
-        if (str_ends_with($source, ';')) {
-            $text = html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            if ($text !== $source) {
-                return [$source, $text];
-            }
+        $text = html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($text !== $source) {
+            return [$source, $text];
         }
         $legacy = <<<'REGEX'
             ~^&(
@@ -585,12 +583,11 @@ final class Str
         if (preg_match($legacy, $source, $prefix)) {
             // Leave the unmatched tail for the next token (e.g. "ersand;" in "&ampersand;").
             $offset -= strlen($source) - strlen($prefix[0]);
-            $reference = $prefix[0] . ';';
-
-            return [$reference, html_entity_decode($reference, ENT_QUOTES | ENT_HTML5, 'UTF-8')];
+            $source = $prefix[0] . ';';
+            $text = html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
 
-        return [$source, $source];
+        return [$source, $text];
     }
 
     // PHP leaves some numeric references literal, including CR and C1 controls.
@@ -663,42 +660,34 @@ final class Str
         }
     }
 
-    // A slash inside an unquoted attribute value belongs to the value.
+    // The tag ends in "/>". Only an unquoted attribute value can consume that slash.
     private static function hasClosingSlash(string $tag): bool
     {
         $whitespace = " \t\n\r\v\f";
         $inner = substr($tag, 1, -1);
         $length = strlen($inner);
         $i = strcspn($inner, $whitespace . '/');
-        $selfClosing = false;
-
         while ($i < $length) {
-            $char = $inner[$i];
-            if (str_contains($whitespace, $char)) {
-                ++$i;
-                continue;
+            $i += strspn($inner, $whitespace . '/', $i);
+            if ($i === $length) {
+                return true;
             }
-            if ($char === '/') {
-                $selfClosing = true;
-                ++$i;
-                continue;
-            }
-            // An attribute name, then optionally "=" and a quoted or unquoted value.
-            $selfClosing = false;
+            // Skip the attribute name, then any value.
             $i += max(1, strcspn($inner, $whitespace . '/=', $i));
             $i += strspn($inner, $whitespace, $i);
-            if ($i < $length && $inner[$i] === '=') {
-                ++$i;
-                $i += strspn($inner, $whitespace, $i);
-                if ($i < $length && ($inner[$i] === '"' || $inner[$i] === "'")) {
-                    $close = strpos($inner, $inner[$i], $i + 1);
-                    $i = $close === false ? $length : $close + 1;
-                } else {
-                    $i += strcspn($inner, $whitespace, $i);
-                }
+            if ($i === $length || $inner[$i] !== '=') {
+                continue;
+            }
+            ++$i;
+            $i += strspn($inner, $whitespace, $i);
+            if ($inner[$i] === '"' || $inner[$i] === "'") {
+                $close = strpos($inner, $inner[$i], $i + 1);
+                $i = $close === false ? $length : $close + 1;
+            } else {
+                $i += strcspn($inner, $whitespace, $i);
             }
         }
 
-        return $selfClosing;
+        return false;
     }
 }
