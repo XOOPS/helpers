@@ -1,6 +1,6 @@
 # Upgrading XOOPS Helpers from 1.x to 2.0
 
-This guide compares the 2.0 preview with v1.2.1. The package is still
+This guide compares v2.0.0-RC1 with v1.2.1. The package is still
 `xoops/helpers`, the namespace is `Xoops\Helpers` and the license is still
 [MIT](LICENSE). Earlier tags retain their original licenses. The `1.x` branch
 receives maintenance fixes.
@@ -18,9 +18,12 @@ receives maintenance fixes.
    Helpers 1.x. Check bundled copies as well as the root manifest. Keep
    XOOPS 2.7 on 1.x. See the [consumer upgrade checks](docs/compatibility.md)
    for a joint update when both packages are installed.
-4. For a Helpers-only update in the test project, run
+4. For a Helpers-only update in the test project, choose one version.
+   Until RC1 appears on Packagist, test the latest `master` with
    `composer require "xoops/helpers:2.0.x-dev" --no-install --no-scripts --no-plugins`.
-   The alias follows `master`. Review the manifest, lockfile and full commit
+   Once RC1 is available, run
+   `composer require "xoops/helpers:2.0.0-RC1" --no-install --no-scripts --no-plugins`.
+   Review the manifest, lockfile and full commit
    shown by `composer show --locked xoops/helpers`. Install the reviewed
    lockfile with `composer install` and run `composer check-platform-reqs`.
    Use `^2.0` for stable deployments once 2.0.0 ships. Never alias 2.0 as
@@ -28,7 +31,7 @@ receives maintenance fixes.
 
 ## Public API
 
-The preview retains the public method signatures and all 31 optional global
+RC1 retains the public method signatures and all 31 optional global
 function signatures from v1.2.1. Two existing classes gain public methods,
 `Date::useClock()` and `HtmlSanitizer::useCacheDirectory()`. The remaining
 migration work depends on which defaults your application uses.

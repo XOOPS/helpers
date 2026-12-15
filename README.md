@@ -6,13 +6,18 @@ XOOPS modules can also use the site's paths, URLs, configuration and cache.
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg)](https://www.php.net/)
 
-## Try the 2.0 preview
+## Test the 2.0 release candidate
 
-Use PHP 8.2 or later with `ext-mbstring` and Composer. In an empty project, install
-the development branch. For production on 1.x, keep your current constraint.
+Use PHP 8.2 or later with `ext-mbstring` and Composer. Test RC1 in an empty
+project or a separate copy of your application. Keep production sites on
+their current 1.x constraint while testing.
+
+Until RC1 appears on Packagist, use `composer require "xoops/helpers:2.0.x-dev"`
+to try the latest `master`. Once RC1 is available, pin the release candidate
+with the following command.
 
 ```bash
-composer require "xoops/helpers:2.0.x-dev"
+composer require "xoops/helpers:2.0.0-RC1"
 ```
 
 Save this as `example.php` beside `vendor/` and run `php example.php`.
@@ -60,7 +65,7 @@ settings and cache invalidation.
 | Resolve a file inside a directory, find a translation or filter a collection | [Standalone PHP](https://github.com/XOOPS/helpers/blob/master/docs/standalone.md) |
 | Inject a PSR-16 cache or PSR-20 clock in PHP, Laravel or Symfony | [Cache and clock examples](https://github.com/XOOPS/helpers/blob/master/docs/standalone.md#cache-and-clock) |
 | Configure a module, change a provider or register Smarty plugins | [XOOPS integration](https://github.com/XOOPS/helpers/blob/master/docs/xoops.md) |
-| Check whether an application can install the 2.0 preview | [Consumer compatibility](https://github.com/XOOPS/helpers/blob/master/docs/compatibility.md) |
+| Check whether an application can install RC1 | [Consumer compatibility](https://github.com/XOOPS/helpers/blob/master/docs/compatibility.md) |
 | Adapt existing XOOPS module code | [Developer tutorial](https://github.com/XOOPS/helpers/blob/master/docs/TUTORIAL.md) |
 | Review changes by version | [Changelog](https://github.com/XOOPS/helpers/blob/master/CHANGELOG.md) |
 
