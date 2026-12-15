@@ -399,252 +399,269 @@ final class Str
     /**
      * Truncate HTML to at most $limit visible characters while keeping open tags balanced.
      *
-     * Comments and declarations (a doctype) are kept and count for nothing; one that never
+     * Scripts, styles, comments and declarations count for nothing. A comment that never
      * closes runs to the end, as in HTML. A character reference counts as the characters
      * an HTML parser reads it as ("&fjlig;" is two, "&#128;" one euro sign, an unknown
      * "&bogus;" its seven); a cut inside one keeps the escaped characters that fit. Invalid
      * UTF-8 is replaced first (mb_scrub()), so it cannot stop the truncation.
+     *
+     * @throws \UnexpectedValueException If PCRE cannot scan the fragment, with its error code
      */
     public static function limitHtml(string $value, int $limit = 100, string $end = '...'): string
     {
         if ($limit <= 0) {
             return '';
         }
+        /** @var string $value mb_scrub() returns a string on all supported PHP versions. */
         $value = mb_scrub($value, 'UTF-8');
-        // An unquoted run stops at "<", so a tag that never closes is given up at the next one.
-        // A comment ends at "-->" or "--!>" ("<!-->" and "<!--->" are empty ones), as in HTML.
-        $pattern = '~<!--(?:-?>|.*?(?:--!?>|\z))|<![A-Za-z][^>]*+(?:>|\z)|</?[A-Za-z](?:"[^"]*+"|\'[^\']*+\'|[^\'"<>])*+>|&(?:\#[0-9]+|\#x[0-9a-f]+|[a-z][a-z0-9]*);|[^<&]+|[<&]~isu';
-        if (!preg_match_all($pattern, $value, $matches)) {
-            return $value;
-        }
         $output = '';
         $open = [];
+        $counts = [];
         $cut = null;
-        foreach ($matches[0] as $token) {
-            if (str_starts_with($token, '<!')) {
-                // A comment or a declaration: no visible text.
-                $output .= $token;
-                continue;
-            }
-            if (preg_match('~^<(/?)([a-z][a-z0-9:-]*)\b~i', $token, $tag)) {
-                $name = strtolower($tag[2]);
-                if ($tag[1] === '/') {
-                    if (end($open) === $name) {
-                        array_pop($open);
-                    }
-                } elseif (!self::isEmptyHtmlElement($token)) {
-                    $open[] = $name;
+        foreach (self::htmlTokens($value) as [$source, $visible, $tag]) {
+            if ($visible === null) {
+                if ($cut === null) {
+                    self::trackHtmlTag($open, $counts, $tag);
+                    $output .= $source;
                 }
-                $output .= $token;
                 continue;
             }
             if ($cut !== null) {
                 return $cut;
             }
-            $reference = $token[0] === '&' && $token !== '&';
-            $visible = $reference ? (self::referenceText($token) ?? $token) : $token;
             $length = mb_strlen($visible, 'UTF-8');
             if ($length > $limit) {
-                // Escaped, so the part of a reference kept cannot form another one.
                 $kept = mb_substr($visible, 0, $limit, 'UTF-8');
-                $output .= $reference ? htmlspecialchars($kept, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8') : $kept;
+                // Escape partial references and literal CDATA before adding the suffix.
+                $output .= ($source !== $visible || $source[0] === '&') ? HtmlBuilder::escape($kept) : $kept;
             } else {
-                $output .= $token;
+                $output .= $source;
             }
             $limit -= $length;
             if ($limit <= 0) {
-                $cut = $output . $end;
-                foreach (array_reverse($open) as $name) {
-                    $cut .= '</' . $name . '>';
-                }
+                $cut = self::closeHtmlTags($output . $end, $open);
                 if ($limit < 0) {
                     return $cut;
                 }
             }
         }
+
         return $value;
     }
 
     /**
      * Truncate HTML to a maximum number of visible words while keeping open tags balanced.
      *
-     * Preserves HTML entities, void/self-closing elements, comments, and quoted attribute
-     * values containing `>`. Block-level tags act as word boundaries so adjacent blocks
-     * (e.g. `<p>One</p><p>Two</p>`) count as separate words, and so does a character
-     * reference that stands for whitespace (`&nbsp;`, `&#32;`, `&emsp;`), which is kept as
-     * written. Invalid UTF-8 is replaced first (mb_scrub()). If the input exceeds
-     * MAX_HTML_TAGS tags, falls back to escaped plain-text word truncation.
+     * Block tags and whitespace references separate words. Comments, scripts and styles do
+     * not contribute visible text. Above MAX_HTML_TAGS, return escaped plain text
+     * with the same word boundaries. Neither limiter sanitizes HTML.
      *
-     * @param string $value Source HTML fragment
-     * @param int    $words Maximum visible words to keep (<= 0 returns '')
-     * @param string $end   Suffix appended when truncation occurs (default '…')
+     * @throws \UnexpectedValueException If PCRE cannot scan the fragment, with its error code
      */
     public static function limitHtmlWords(string $value, int $words = 80, string $end = '…'): string
     {
         if ($words <= 0 || $value === '') {
             return '';
         }
+        /** @var string $value mb_scrub() returns a string on all supported PHP versions. */
         $value = mb_scrub($value, 'UTF-8');
-
-        if (substr_count($value, '<') > self::MAX_HTML_TAGS) {
-            $spaced = preg_replace_callback(
-                '#</?([a-z][a-z0-9-]*+)(?:[^<>"\']++|"[^"]*+"|\'[^\']*+\')*+>#i',
-                static fn(array $tag): string => in_array(strtolower($tag[1]), self::BLOCK_TAGS, true) ? ' ' : $tag[0],
-                $value,
-            );
-            $plain = strip_tags($spaced ?? $value);
-            $plain = mb_scrub(html_entity_decode($plain, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8'), 'UTF-8');
-            $plainWords = preg_split('/\s+/u', trim($plain), -1, PREG_SPLIT_NO_EMPTY);
-            if ($plainWords === false || count($plainWords) <= $words) {
-                return HtmlBuilder::escape(trim((string) preg_replace('/\s+/u', ' ', $plain)));
-            }
-
-            return HtmlBuilder::escape(implode(' ', array_slice($plainWords, 0, $words))) . $end;
-        }
-
-        // Possessive: a tag-like fragment that never closes fails at once instead of backtracking.
-        $tokenPattern = '/(<!--(?:-?>|[\s\S]*?(?:--!?>|\z))|<![A-Za-z][^>]*+(?:>|\z)|<\/?[A-Za-z][A-Za-z0-9:-]*+(?:[^<>"\']++|"[^"]*+"|\'[^\']*+\')*+>)/';
-        $parts = preg_split($tokenPattern, $value, -1, PREG_SPLIT_DELIM_CAPTURE);
-        if ($parts === false) {
-            return $value;
-        }
-
-        $openTags = [];
+        $plain = substr_count($value, '<') > self::MAX_HTML_TAGS;
+        $open = [];
+        $counts = [];
         $output = '';
-        $pending = '';
-        $wordCount = 0;
-        $truncated = false;
         $inWord = false;
+        $pending = false;
 
-        foreach ($parts as $idx => $part) {
-            if ($part === '') {
-                continue;
-            }
-
-            if (1 === $idx % 2) {
-                // HTML tag, comment, or declaration. Markup inside a word that is still being
-                // written belongs to that word, even the last one allowed.
-                if (str_starts_with($part, '<!')) {
-                    if ($wordCount < $words || $inWord) {
-                        $output .= $part;
-                    } else {
-                        $pending .= $part;
-                    }
-                    continue;
-                }
-
-                $isClosing = preg_match('/^<\s*\/\s*([A-Za-z][A-Za-z0-9:-]*)\s*>$/', $part, $closeMatch) === 1;
-                $isOpening = !$isClosing && preg_match('/^<\s*([A-Za-z][A-Za-z0-9:-]*)/', $part, $openMatch) === 1;
-
-                if ($isClosing) {
-                    $tagName = strtolower($closeMatch[1]);
-                    if (in_array($tagName, self::BLOCK_TAGS, true)) {
-                        $inWord = false;
-                    }
-                    // If we already reached $words and buffered a new opening tag, don't emit; otherwise close cleanly
-                    if ($pending === '') {
-                        if (end($openTags) === $tagName) {
-                            array_pop($openTags);
-                        } else {
-                            $pos = array_search($tagName, array_reverse($openTags, true), true);
-                            if ($pos !== false) {
-                                unset($openTags[$pos]);
-                            }
-                        }
-                        $output .= $part;
-                    } else {
-                        $pending .= $part;
-                    }
-                } elseif ($isOpening) {
-                    $tagName = strtolower($openMatch[1]);
-                    if (in_array($tagName, self::BLOCK_TAGS, true) || $tagName === 'br' || $tagName === 'hr') {
-                        $inWord = false;
-                    }
-                    if ($wordCount >= $words && !$inWord) {
-                        // Do not emit an opening tag past the word budget until we know no further word causes truncation
-                        $pending .= $part;
-                    } else {
-                        if (!self::isEmptyHtmlElement($part)) {
-                            $openTags[] = $tagName;
-                        }
-                        $output .= $part;
-                    }
-                } else {
-                    if ($wordCount < $words || $inWord) {
-                        $output .= $part;
-                    } else {
-                        $pending .= $part;
-                    }
-                }
-
-                continue;
-            }
-
-            // Text segment: split into whitespace runs and character references; a reference is
-            // a separator when it stands for whitespace, and part of its word otherwise.
-            $segments = preg_split('/(\s+|&(?:#[0-9]++|#x[0-9a-f]++|[a-z][a-z0-9]*+);)/iu', $part, -1, PREG_SPLIT_DELIM_CAPTURE);
-            if ($segments === false) {
-                $output .= $part;
-                continue;
-            }
-
-            foreach ($segments as $sIdx => $seg) {
-                if ($seg === '') {
-                    continue;
-                }
-
-                if (1 === $sIdx % 2 && ($seg[0] !== '&'
-                    || preg_match('/^[\t\n\f\r \p{Z}]+$/u', self::referenceText($seg) ?? '') === 1)) {
-                    // Whitespace / nbsp separator
+        foreach (self::htmlTokens($value) as [$source, $visible, $tag]) {
+            if ($visible === null) {
+                if (in_array(ltrim($tag, '/'), self::BLOCK_TAGS, true)) {
                     $inWord = false;
-                    if ($wordCount < $words) {
-                        $output .= $seg;
-                    } else {
-                        $pending .= $seg;
-                    }
+                }
+                if ($plain) {
                     continue;
                 }
-
-                if (!$inWord) {
-                    if ($wordCount >= $words) {
-                        $truncated = true;
-                        break 2;
-                    }
-                    ++$wordCount;
-                    $inWord = true;
+                // Keep closing tags at the end of the last word, but leave the next
+                // opening tag out of the cut. If no word follows, return the original.
+                if ($words === 0 && !$inWord && !str_starts_with($tag, '/')) {
+                    $pending = true;
                 }
-
-                $output .= $seg;
+                if (!$pending) {
+                    self::trackHtmlTag($open, $counts, $tag);
+                    $output .= $source;
+                }
+                continue;
             }
+            if (preg_match('/^\s++$/uD', $visible)) {
+                $inWord = false;
+                if ($words === 0) {
+                    $pending = true;
+                } elseif (!$plain) {
+                    $output .= $source;
+                }
+                continue;
+            }
+            if (!$inWord) {
+                if ($words === 0) {
+                    return $plain
+                        ? HtmlBuilder::escape($output) . $end
+                        : self::closeHtmlTags($output . $end, $open);
+                }
+                if ($plain && $output !== '') {
+                    $output .= ' ';
+                }
+                --$words;
+                $inWord = true;
+            }
+            $output .= $plain ? $visible : $source;
         }
 
-        if (!$truncated) {
-            return $value;
-        }
-
-        $output = rtrim($output);
-        $output .= $end;
-
-        foreach (array_reverse($openTags) as $tag) {
-            $output .= '</' . $tag . '>';
-        }
-
-        return $output;
+        return $plain ? HtmlBuilder::escape($output) : $value;
     }
 
     /**
-     * The text a character reference ("&amp;", "&#13;", "&#x80;") stands for as an HTML5
-     * parser reads it, or null for an unknown name. html_entity_decode() leaves the numeric
-     * references it rejects (a carriage return, the windows-1252 range, no character) as
-     * written, so those are read here.
+     * Yield source, visible text (null for markup), and lowercase tag name with
+     * a leading slash for end tags. Read references only in text, never in tags.
+     *
+     * @return \Generator<int, array{0: string, 1: ?string, 2: string}>
      */
-    private static function referenceText(string $reference): ?string
+    private static function htmlTokens(string $value): \Generator
     {
-        if ($reference[1] !== '#') {
-            $text = html_entity_decode($reference, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // Possessive runs stop at the next "<" if a tag never closes.
+        $attributes = <<<'REGEX'
+            (?:[^<>"']++|"[^"]*+"|'[^']*+')*+>
+            REGEX;
+        $markup = '~<!---?>|<!--|<!\[CDATA\[|<![A-Za-z][^>]*+(?:>|\z)|<(/?[A-Za-z][A-Za-z0-9:-]*+)'
+            . $attributes . '~A';
+        $textareaEnd = '~<(/textarea)(?=[\t\n\f\r />])' . $attributes . '~Ai';
+        $offset = 0;
+        $contexts = [];
+        $textarea = false;
+        while ($offset < strlen($value)) {
+            $match = self::htmlScan($textarea ? $textareaEnd : $markup, $value, $offset);
+            if ($match === []) {
+                yield self::htmlTextToken($value, $offset);
+                continue;
+            }
 
-            return $text === $reference ? null : $text;
+            $source = $match[0][0];
+            $offset += strlen($source);
+            $foreign = in_array(end($contexts), ['svg', 'math'], true);
+            if ($source === '<![CDATA[' && $foreign) {
+                yield from self::htmlCdata($value, $offset);
+                continue;
+            }
+
+            $tag = self::htmlTagName(strtolower($match[1][0] ?? ''), $source, $contexts);
+            $textarea = $tag === 'textarea' && !$foreign;
+            // Scan to the terminator separately so long comments need no backtracking.
+            $terminator = match (true) {
+                $source === '<!--' => '~--!?>~',
+                $source === '<![CDATA[' => '~>~',
+                $tag === 'style', $tag === 'script' => '~</' . $tag . '(?=[\t\n\f\r />])' . $attributes . '~i',
+                default => null,
+            };
+            if ($terminator !== null) {
+                $source .= self::htmlThrough($terminator, $value, $offset);
+                $tag = '';
+            }
+            yield [$source, null, $tag];
         }
+    }
+
+    /** @return array{0: string, 1: string, 2: string} */
+    private static function htmlTextToken(string $value, int &$offset): array
+    {
+        $pattern = '~&(?:#[0-9]++|#[xX][0-9a-fA-F]++|[A-Za-z][A-Za-z0-9]*+);?|\s++|[^<&\s]++|[<&]~u';
+        $token = self::htmlScan($pattern, $value, $offset)[0][0];
+        $offset += strlen($token);
+        if ($token[0] === '&' && $token !== '&') {
+            [$source, $visible] = self::htmlReference($token, $offset);
+            return [$source, $visible, ''];
+        }
+
+        return [$token, $token, ''];
+    }
+
+    private static function htmlThrough(string $terminator, string $value, int &$offset): string
+    {
+        $close = self::htmlScan($terminator, $value, $offset);
+        $start = $offset;
+        $offset = $close === [] ? strlen($value) : $close[0][1] + strlen($close[0][0]);
+
+        return substr($value, $start, $offset - $start);
+    }
+
+    /** @return array<int, array{0: string, 1: int}> */
+    private static function htmlScan(string $pattern, string $value, int $offset): array
+    {
+        if (preg_match($pattern, $value, $matches, PREG_OFFSET_CAPTURE, $offset) === false) {
+            throw new \UnexpectedValueException('HTML tokenization failed: ' . preg_last_error_msg(), preg_last_error());
+        }
+
+        return $matches;
+    }
+
+    /**
+     * CDATA contains literal text. Escape it when emitting a truncated fragment
+     * without its delimiters. Uncut fragments retain the original section.
+     *
+     * @return \Generator<int, array{0: string, 1: string, 2: string}>
+     */
+    private static function htmlCdata(string $value, int &$offset): \Generator
+    {
+        $end = strpos($value, ']]>', $offset);
+        $body = substr($value, $offset, ($end === false ? strlen($value) : $end) - $offset);
+        $offset = $end === false ? strlen($value) : $end + 3;
+        $position = 0;
+        while ($position < strlen($body)) {
+            $text = self::htmlScan('~\s++|\S++~u', $body, $position)[0][0];
+            $position += strlen($text);
+            yield [HtmlBuilder::escape($text), $text, ''];
+        }
+    }
+
+    /**
+     * A complete name wins over a legacy prefix. Only these HTML5 names may
+     * omit the semicolon in text (https://html.spec.whatwg.org/entities.json).
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function htmlReference(string $source, int &$offset): array
+    {
+        if ($source[1] === '#') {
+            $reference = rtrim($source, ';') . ';';
+
+            return [$reference, self::numericReference($reference)];
+        }
+        $text = html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($text !== $source) {
+            return [$source, $text];
+        }
+        $legacy = <<<'REGEX'
+            ~^&(
+                AElig|AMP|Aacute|Acirc|Agrave|Aring|Atilde|Auml|COPY|Ccedil|ETH|Eacute|Ecirc|Egrave|Euml|
+                GT|Iacute|Icirc|Igrave|Iuml|LT|Ntilde|Oacute|Ocirc|Ograve|Oslash|Otilde|Ouml|QUOT|REG|
+                THORN|Uacute|Ucirc|Ugrave|Uuml|Yacute|aacute|acirc|acute|aelig|agrave|amp|aring|atilde|
+                auml|brvbar|ccedil|cedil|cent|copy|curren|deg|divide|eacute|ecirc|egrave|eth|euml|
+                frac12|frac14|frac34|gt|iacute|icirc|iexcl|igrave|iquest|iuml|laquo|lt|macr|micro|
+                middot|nbsp|not|ntilde|oacute|ocirc|ograve|ordf|ordm|oslash|otilde|ouml|para|plusmn|
+                pound|quot|raquo|reg|sect|shy|sup1|sup2|sup3|szlig|thorn|times|uacute|ucirc|ugrave|
+                uml|uuml|yacute|yen|yuml
+            )~x
+            REGEX;
+        if (preg_match($legacy, $source, $prefix)) {
+            // Leave the unmatched tail for the next token (e.g. "ersand;" in "&ampersand;").
+            $offset -= strlen($source) - strlen($prefix[0]);
+            $source = $prefix[0] . ';';
+            $text = html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return [$source, $text];
+    }
+
+    // PHP leaves some numeric references literal, including CR and C1 controls.
+    private static function numericReference(string $reference): string
+    {
         $hex = strtolower($reference[2]) === 'x';
         $digits = ltrim(substr($reference, $hex ? 3 : 2, -1), '0');
         $code = strlen($digits) > 8 ? 0x110000 : (int) ($hex ? hexdec($digits) : $digits);
@@ -656,47 +673,100 @@ final class Str
         return mb_chr($code, 'UTF-8');
     }
 
+    /** @param list<string> $open */
+    private static function closeHtmlTags(string $output, array $open): string
+    {
+        foreach (array_reverse($open) as $name) {
+            $output .= '</' . $name . '>';
+        }
+
+        return $output;
+    }
+
     /**
-     * Whether an opening tag leaves nothing open: a void element, or a tag that ends in a
-     * self-closing "/". As in the HTML tokenizer, a "/" inside an unquoted attribute value
-     * belongs to the value, so `<a href=/docs/>` is an open tag.
+     * Only foreign elements honor a closing slash. Track namespace changes
+     * separately so nested HTML tags never require a scan of the open tags.
+     *
+     * @param list<string> $contexts
      */
-    private static function isEmptyHtmlElement(string $tag): bool
+    private static function htmlTagName(string $tag, string $source, array &$contexts): string
+    {
+        if (str_starts_with($tag, '/')) {
+            if (end($contexts) === substr($tag, 1)) {
+                array_pop($contexts);
+            }
+            return $tag;
+        }
+        $root = $tag === 'svg' || $tag === 'math';
+        $foreign = $root || in_array(end($contexts), ['svg', 'math'], true);
+        if ($foreign && str_ends_with($source, '/>') && self::hasClosingSlash($source)) {
+            return '';
+        }
+        if ($root || ($foreign && in_array($tag, ['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext'], true))) {
+            $contexts[] = $tag;
+        }
+
+        return $tag;
+    }
+
+    /**
+     * @param list<string> $open
+     * @param array<string, int> $counts Number of open elements of each name
+     */
+    private static function trackHtmlTag(array &$open, array &$counts, string $tag): void
+    {
+        if (!str_starts_with($tag, '/')) {
+            if ($tag !== '' && !in_array($tag, self::VOID_TAGS, true)) {
+                $open[] = $tag;
+                $counts[$tag] = ($counts[$tag] ?? 0) + 1;
+            }
+            return;
+        }
+
+        $name = substr($tag, 1);
+        if (!isset($counts[$name])) {
+            return;
+        }
+
+        // A parent close also ends implicit children, e.g. </ul> closes its last <li>.
+        while (($top = array_pop($open)) !== null) {
+            if (--$counts[$top] === 0) {
+                unset($counts[$top]);
+            }
+            if ($top === $name) {
+                break;
+            }
+        }
+    }
+
+    // The tag ends in "/>". Only an unquoted attribute value can consume that slash.
+    private static function hasClosingSlash(string $tag): bool
     {
         $whitespace = " \t\n\r\v\f";
         $inner = substr($tag, 1, -1);
         $length = strlen($inner);
         $i = strcspn($inner, $whitespace . '/');
-        $name = strtolower(substr($inner, 0, $i));
-        $selfClosing = false;
-
         while ($i < $length) {
-            $char = $inner[$i];
-            if (str_contains($whitespace, $char)) {
-                ++$i;
-                continue;
+            $i += strspn($inner, $whitespace . '/', $i);
+            if ($i === $length) {
+                return true;
             }
-            if ($char === '/') {
-                $selfClosing = true;
-                ++$i;
-                continue;
-            }
-            // An attribute name, then optionally "=" and a quoted or unquoted value.
-            $selfClosing = false;
+            // Skip the attribute name, then any value.
             $i += max(1, strcspn($inner, $whitespace . '/=', $i));
             $i += strspn($inner, $whitespace, $i);
-            if ($i < $length && $inner[$i] === '=') {
-                ++$i;
-                $i += strspn($inner, $whitespace, $i);
-                if ($i < $length && ($inner[$i] === '"' || $inner[$i] === "'")) {
-                    $close = strpos($inner, $inner[$i], $i + 1);
-                    $i = $close === false ? $length : $close + 1;
-                } else {
-                    $i += strcspn($inner, $whitespace, $i);
-                }
+            if ($i === $length || $inner[$i] !== '=') {
+                continue;
+            }
+            ++$i;
+            $i += strspn($inner, $whitespace, $i);
+            if ($inner[$i] === '"' || $inner[$i] === "'") {
+                $close = strpos($inner, $inner[$i], $i + 1);
+                $i = $close === false ? $length : $close + 1;
+            } else {
+                $i += strcspn($inner, $whitespace, $i);
             }
         }
 
-        return $selfClosing || in_array($name, self::VOID_TAGS, true);
+        return false;
     }
 }

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, '1.*']
   pull_request:
-    branches: [main, master]
+    branches: [main, master, '1.*']
   workflow_dispatch:
 
 permissions:
@@ -42,6 +42,34 @@ jobs:
 
       - name: Run tests
         run: composer test
+
+  performance:
+    name: HTML limiter performance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring
+          coverage: none
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      # Restarting the scan at each unclosed tag would take minutes.
+      - run: timeout 30s vendor/bin/phpunit --filter testHtmlLimitersHandleLongUnclosedMarkup --fail-on-empty-test-suite tests/Unit/Utility/StrTest.php
+
+  apcu:
+    name: APCu flush
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, apcu
+          ini-values: apc.enable_cli=1
+          coverage: none
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: vendor/bin/phpunit --filter testApcu --fail-on-skipped --fail-on-empty-test-suite tests/Unit/Service/XoopsCacheAdapterTest.php
 
   static-analysis:
     name: PHPStan

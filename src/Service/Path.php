@@ -71,6 +71,13 @@ final class Path
         return self::locator()->storagePath($path);
     }
 
+    /** @internal A custom locator can still inherit the default root-based storage path. */
+    public static function hasCustomStorage(): bool
+    {
+        return self::$locator !== null
+            && (new \ReflectionMethod(self::$locator, 'storagePath'))->getDeclaringClass()->getName() !== DefaultPathLocator::class;
+    }
+
     public static function uploads(string $path = ''): string
     {
         return self::locator()->uploadsPath($path);

@@ -126,6 +126,36 @@ final class FileCacheFallbackTest extends TestCase
         self::assertSame([], glob($dir . '/*'));
     }
 
+    public function testFailedWriteReportsCleanupFailureWithoutExposingKeyOrPath(): void
+    {
+        if (DIRECTORY_SEPARATOR === '/') {
+            $this->posixCacheDir();
+        }
+        self::assertSame(
+            [false, ['XOOPS Helpers could not remove a temporary cache file.'], null],
+            $this->runOps([['failCleanup', 'private-key', 'value'], ['get', 'private-key']]),
+        );
+    }
+
+    public function testFlushReportsFailureAndContinuesUnderAThrowingHandler(): void
+    {
+        $dir = DIRECTORY_SEPARATOR === '\\'
+            ? $this->tmp . '/xmf_cache'
+            : $this->posixCacheDir();
+        self::assertTrue(mkdir($dir, 0700));
+        // Sort before the hashed entry. unlink() cannot remove a directory.
+        self::assertTrue(mkdir($dir . '/!blocked.cache'));
+        self::assertSame(
+            [true, false, null],
+            $this->runOps([['set', 'good', 'value'], ['flush'], ['get', 'good']]),
+        );
+        self::assertTrue(rmdir($dir . '/!blocked.cache'));
+        self::assertSame(
+            [true, false, 'value', true, null, true],
+            $this->runOps([['set', 'k', 'value'], ['flush', 'failScan'], ['get', 'k'], ['flush'], ['get', 'k'], ['flush']]),
+        );
+    }
+
     private function posixCacheDir(): string
     {
         if (DIRECTORY_SEPARATOR === '\\' || !function_exists('posix_geteuid')) {

@@ -54,7 +54,7 @@ final class CssClassesPlugin
      * Smarty function callback.
      *
      * @param array<string, mixed> $params Template parameters
-     * @param object               $smarty Smarty instance
+     * @param object               $smarty Template context supplied by Smarty for callback compatibility
      */
     public static function render(array $params, object $smarty): string
     {

@@ -175,9 +175,14 @@ if (null === $safe) {
 }
 ```
 
-It resolves its definition-cache directory through `Path::storage('caches/htmlpurifier')`, so the
-serializer never attempts to write inside `vendor/`. Without a writable cache directory it falls
-back to rebuilding definitions in memory.
+With `XOOPS_ROOT_PATH` defined or a custom storage locator configured via `Path::use()`,
+the sanitizer uses `Path::storage('caches/htmlpurifier')` for writable cache storage.
+Otherwise it rebuilds definitions in memory. If you change locators after the first
+call, use `HtmlSanitizer::flush()` to discard the memoized purifier instances.
+
+Outside XOOPS, configure a locator with `Path::use()` before requesting root-based paths.
+In 1.2.1, the first use of an undefined `XOOPS_ROOT_PATH` by `DefaultPathLocator` emits
+`E_USER_DEPRECATED`. Legacy paths such as `/modules/news` are still returned.
 
 ### Tier 3 — Providers (Default implementations)
 
@@ -188,6 +193,14 @@ back to rebuilding definitions in memory.
 | [`XoopsCacheAdapter`](src/Provider/XoopsCacheAdapter.php) | Auto-detects: XoopsCache, APCu, or file cache |
 | [`ArrayCache`](src/Provider/ArrayCache.php) | In-memory cache for testing |
 | [`SystemDateTimeProvider`](src/Provider/SystemDateTimeProvider.php) | System clock |
+
+On APCu, `XoopsCacheAdapter::flush()` deletes only keys starting with the adapter's
+prefix (default `xmf_`). An empty prefix makes the operation return `false` without
+deleting anything. Applications sharing APCu should use distinct, non-overlapping
+prefixes, for example `Cache::use(new XoopsCacheAdapter('site1_xmf_'))`.
+The native XOOPS and file backends still clear the whole store or cache directory.
+The file backend returns `false` if scanning or deleting an entry fails. It still
+attempts the remaining deletions, so some entries may already be gone.
 
 ### Tier 4 — Integration (XOOPS-specific)
 

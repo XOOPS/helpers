@@ -38,6 +38,12 @@ final class FilesystemProbe
     public static ?\Closure $readlink = null;
     public static ?\Closure $symlink = null;
     public static ?\Closure $stat = null;
+    public static ?\Closure $realpath = null;
+}
+
+function realpath(string $path): string|false
+{
+    return (FilesystemProbe::$realpath ?? \realpath(...))($path);
 }
 
 /** @return array<int|string, int>|false */

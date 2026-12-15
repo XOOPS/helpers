@@ -149,8 +149,9 @@ class XoopsCacheAdapter implements CacheLookupInterface
     }
 
     /**
-     * Clears the whole backing store, not only this adapter's prefixed keys: the
-     * shared XoopsCache or APCu cache, or the fallback cache directory.
+     * APCu clears only this prefix. Native XOOPS and file backends still
+     * clear the whole backing store or fallback directory. The file backend
+     * attempts every deletion and reports a failed scan or deletion as false.
      */
     public function flush(): bool
     {
@@ -159,18 +160,27 @@ class XoopsCacheAdapter implements CacheLookupInterface
             return \XoopsCache::getInstance()->clear();
         }
 
-        if ($this->apcuAvailable()) {
-            return apcu_clear_cache();
+        return $this->apcuAvailable() ? $this->apcuFlush() : $this->fileFlush();
+    }
+
+    private function apcuFlush(): bool
+    {
+        if ($this->prefix === '' || !class_exists(\APCUIterator::class, false)) {
+            return false;
         }
 
-        return $this->fileFlush();
+        $pattern = '~^' . preg_quote($this->prefix, '~') . '~';
+
+        // APCu returns a boolean for iterators and a list of failed keys for arrays.
+        return apcu_delete(new \APCUIterator($pattern, APC_ITER_KEY)) === true;
     }
 
     /**
      * The core file engine runs stripslashes() over every element of a cached
      * array, turning each scalar into a string, so the value travels as one
-     * base64 string, which every engine returns unchanged. Anything else (another
-     * writer's entry, the array shape of 1.1.1 and earlier, damaged data) is a miss.
+     * base64 string, which every engine returns unchanged. Unrecognized formats
+     * and decoding errors are misses. PHP 8.2 silently accepts trailing bytes
+     * after a valid value. PHP 8.3 and later warn, so those entries are misses.
      *
      * @return array{found: bool, value: mixed}
      */
@@ -315,21 +325,26 @@ class XoopsCacheAdapter implements CacheLookupInterface
         // rename() replaces whatever sits at the entry name, a symlink included,
         // instead of writing through it the way file_put_contents() would.
         $tmp = $dir . '/' . bin2hex(random_bytes(8)) . '.tmp';
-        $handle = @fopen($tmp, 'xb');
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $handle = fopen($tmp, 'xb');
+            if ($handle === false) {
+                return false;
+            }
 
-        if ($handle === false) {
+            $written = fwrite($handle, $payload) === strlen($payload);
+            if (fclose($handle) && $written && rename($tmp, $this->cacheFilePath($dir, $key))) {
+                return true;
+            }
+
+            if (!unlink($tmp)) {
+                error_log('XOOPS Helpers could not remove a temporary cache file.');
+            }
+
             return false;
+        } finally {
+            restore_error_handler();
         }
-
-        $written = fwrite($handle, $payload) === strlen($payload);
-
-        if (fclose($handle) && $written && @rename($tmp, $this->cacheFilePath($dir, $key))) {
-            return true;
-        }
-
-        @unlink($tmp);
-
-        return false;
     }
 
     private function fileForget(string $key): bool
@@ -351,23 +366,31 @@ class XoopsCacheAdapter implements CacheLookupInterface
 
     private function fileFlush(): bool
     {
-        $dir = $this->cacheDir();
+        // A caller's throwing warning handler must not stop the remaining deletions.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $dir = $this->cacheDir();
 
-        if ($dir === null || !is_dir($dir)) {
-            return true;
+            if ($dir === null || !is_dir($dir)) {
+                return true;
+            }
+
+            $files = glob($dir . '/*.cache', GLOB_ERR);
+            if ($files === false) {
+                return false;
+            }
+
+            $success = true;
+            foreach ($files as $file) {
+                if (!unlink($file)) {
+                    $success = false;
+                }
+            }
+
+            return $success;
+        } finally {
+            restore_error_handler();
         }
-
-        $files = glob($dir . '/*.cache');
-
-        if ($files === false) {
-            return true;
-        }
-
-        foreach ($files as $file) {
-            @unlink($file);
-        }
-
-        return true;
     }
 
     /**
