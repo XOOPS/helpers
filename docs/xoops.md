@@ -63,11 +63,6 @@ $perPage = Config::get('news.items_per_page', 10);
 
 Register this loader only in the corresponding module context. The closure
 captures a snapshot. A dynamic loader can query the module on each reload.
-If an earlier source may have populated the cache, call `Config::reload('news')`
-immediately after registering the loader and before `Config::get()`. This
-clears the in-memory entry, asks the configured cache to forget `config.news`
-and reloads the settings. Use this when changing sources to avoid reloading
-on every request.
 
 `Config` keeps loaded settings in memory and can read an optional cache set
 with `Config::setCache()`. On a miss, the source order is a registered loader,
@@ -75,6 +70,24 @@ a supporting `Config::setProvider()` provider, `$GLOBALS['xoopsConfig']` for
 `system`, then PHP files returning arrays. The file candidates are
 `XOOPS_VAR_PATH/configs/<module>.php` and
 `XOOPS_ROOT_PATH/modules/<module>/config.php` when their respective bases exist.
+
+### Switching configuration sources
+
+Registering a loader leaves cached settings in place. When changing sources,
+use a fresh cache prefix for all new workers or drain requests and jobs using
+the old source before reusing a shared prefix. Otherwise an old worker can
+write stale settings back after the switch.
+
+For a shared prefix, delete `config.news` through the configured cache and
+verify the old entry is gone. If deletion fails or the old value is still
+readable, switch to a clean, isolated cache before proceeding.
+`Config::reload()` attempts deletion but does not report failure and can
+read the old value again.
+
+After registering the new loader, call `Config::reload('news')` once before
+the first lookup in each process that could hold old settings in memory.
+Check the result against the new source before resuming traffic. Fresh
+processes with an empty cache can use the normal first lookup.
 
 ## Choose cache and sanitizer storage
 
