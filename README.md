@@ -371,6 +371,9 @@ Date::resetProvider();
 
 ## Contributing
 
+Run `composer check` for the host and standalone test suites, PHPStan and the
+[architecture checks](CONTRIBUTING.md#local-checks).
+
 Contributions are welcome. Please follow XOOPS coding standards:
 - `declare(strict_types=1)` in every file
 - PHP 8.2+ features (readonly, match, named arguments, union types)

@@ -20,6 +20,7 @@
         <testsuite name="Behavior">
             <directory>tests</directory>
             <exclude>tests/Unit</exclude>
+            <exclude>tests/Standalone/</exclude>
         </testsuite>
     </testsuites>
     <source>

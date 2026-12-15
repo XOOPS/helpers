@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap-standalone.php"
+         colors="true"
+         failOnEmptyTestSuite="true"
+         failOnRisky="true"
+         failOnSkipped="true"
+         failOnWarning="true"
+         beStrictAboutOutputDuringTests="true"
+         cacheDirectory=".phpunit.cache/standalone">
+    <testsuites>
+        <testsuite name="Standalone">
+            <directory>tests/Standalone</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

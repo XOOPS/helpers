@@ -43,6 +43,53 @@ jobs:
       - name: Run tests
         run: composer test
 
+  standalone:
+    name: Standalone PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.5']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, zip
+          coverage: none
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Check that both suites discover distinct tests
+        shell: bash
+        run: |
+          vendor/bin/phpunit --list-tests | grep '^ - ' | sort > host.txt
+          vendor/bin/phpunit -c phpunit.standalone.xml --list-tests | grep '^ - ' | sort > standalone.txt
+          comm -12 host.txt standalone.txt > overlap.txt
+          cat overlap.txt
+          test ! -s overlap.txt
+      - run: composer test:standalone
+      - name: Check the fallback without HTMLPurifier
+        run: |
+          composer install --no-dev --no-interaction --no-progress
+          php -r '
+            require "vendor/autoload.php";
+            use Xoops\Helpers\Service\HtmlSanitizer;
+            if (HtmlSanitizer::isAvailable() || HtmlSanitizer::purify("<p>test</p>") !== null) {
+                throw new RuntimeException("Expected a null fallback without HTMLPurifier.");
+            }'
+
+  architecture:
+    name: Architecture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring
+          coverage: none
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: composer architecture -- --no-progress
+
   performance:
     name: HTML limiter performance
     runs-on: ubuntu-latest

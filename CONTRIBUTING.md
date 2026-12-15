@@ -13,11 +13,26 @@ XOOPS Helpers aims to stay small, dependency-light, and compatible with PHP 8.2 
 
 ## Local checks
 
-```bash
-composer validate --strict
-composer test
-composer analyse
-```
+Run `composer check` to validate the package and run all four checks.
+
+| Command | What it checks |
+| --- | --- |
+| `composer test` | Host behavior with XOOPS constants and stubs |
+| `composer test:standalone` | Toolkit behavior in a fresh PHP process with Composer autoloading only |
+| `composer analyse` | PHPStan level 6 |
+| `composer architecture` | Dependencies from the toolkit into XOOPS, Smarty and host services |
+
+Place host-independent tests in `tests/Standalone/`. CI compares PHPUnit's
+test lists and checks the sanitizer fallback after a production-only install.
+
+The host layer is listed in [HostLayer](tests/Architecture/HostLayer.php).
+Everything else under `src/` belongs to the toolkit. The architecture check
+uses PHPStan to catch class references, imports, `$GLOBALS`, direct constant
+reads and literal host names such as `defined('XOOPS_URL')`. It cannot
+resolve arbitrary names assembled at runtime. Keep host detection in
+`Support\HostDefaults`, limited to reading `XOOPS_ROOT_PATH`, `XOOPS_VAR_PATH`,
+`XOOPS_URL` and `XOOPS_ENVIRONMENT`. Issue #36 tracks the remaining exceptions
+in `Environment` and `HtmlSanitizer`.
 
 ## Coding expectations
 

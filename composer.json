@@ -17,7 +17,8 @@
     "require-dev": {
         "ezyang/htmlpurifier": "^4.18",
         "phpstan/phpstan": "^2.1.45",
-        "phpunit/phpunit": "^11.0"
+        "phpunit/phpunit": "^11.0",
+        "spaze/phpstan-disallowed-calls": "^4.15.1"
     },
     "suggest": {
         "ext-intl": "Required for locale-aware number/date formatting",
@@ -48,12 +49,16 @@
     },
     "scripts": {
         "analyse": "phpstan analyse",
+        "architecture": "phpstan analyse -c phpstan.architecture.neon",
         "check:composer": "composer validate --strict",
         "test": "phpunit",
+        "test:standalone": "phpunit -c phpunit.standalone.xml",
         "check": [
             "@check:composer",
             "@test",
-            "@analyse"
+            "@test:standalone",
+            "@analyse",
+            "@architecture"
         ]
     },
     "minimum-stability": "stable",
