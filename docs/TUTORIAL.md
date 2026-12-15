@@ -114,8 +114,7 @@ echo HtmlBuilder::tag('div', ['class' => 'content'], $renderedHtmlBlock);
 
 Use the site's Composer project and check [dependency compatibility](../UPGRADE-2.0.md#before-updating)
 before changing the lockfile. Use a test project with PHP 8.2+ and `ext-mbstring`.
-Until RC1 appears on Packagist, run `composer require "xoops/helpers:2.0.x-dev"`
-to test the latest `master`. Once available, install RC1 as follows.
+Install the first release candidate in that project.
 
 ```bash
 composer require "xoops/helpers:2.0.0-RC1"

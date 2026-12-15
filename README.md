@@ -12,9 +12,8 @@ Use PHP 8.2 or later with `ext-mbstring` and Composer. Test RC1 in an empty
 project or a separate copy of your application. Keep production sites on
 their current 1.x constraint while testing.
 
-Until RC1 appears on Packagist, use `composer require "xoops/helpers:2.0.x-dev"`
-to try the latest `master`. Once RC1 is available, pin the release candidate
-with the following command.
+Install [v2.0.0-RC1](https://github.com/XOOPS/helpers/releases/tag/v2.0.0-RC1)
+from Packagist by requesting the exact version.
 
 ```bash
 composer require "xoops/helpers:2.0.0-RC1"
@@ -66,6 +65,7 @@ settings and cache invalidation.
 | Inject a PSR-16 cache or PSR-20 clock in PHP, Laravel or Symfony | [Cache and clock examples](https://github.com/XOOPS/helpers/blob/master/docs/standalone.md#cache-and-clock) |
 | Configure a module, change a provider or register Smarty plugins | [XOOPS integration](https://github.com/XOOPS/helpers/blob/master/docs/xoops.md) |
 | Check whether an application can install RC1 | [Consumer compatibility](https://github.com/XOOPS/helpers/blob/master/docs/compatibility.md) |
+| Choose a supported version or report a test result | [Support and RC1 feedback](https://github.com/XOOPS/helpers/blob/master/SUPPORT.md) |
 | Adapt existing XOOPS module code | [Developer tutorial](https://github.com/XOOPS/helpers/blob/master/docs/TUTORIAL.md) |
 | Review changes by version | [Changelog](https://github.com/XOOPS/helpers/blob/master/CHANGELOG.md) |
 
