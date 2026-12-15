@@ -11,12 +11,28 @@ parameters:
     scanFiles:
         - stubs/xoops-stubs.php
         - tests/fixtures/XoopsCache.php
-    # Remove with #36 when the sanitizer no longer calls the Path facade.
+    # Remove all four exceptions in #36. The counts also catch missing
+    # diagnostics if a rule stops detecting the current host dependencies.
     ignoreErrors:
         -
             identifier: disallowed.class
             message: '#^Class Xoops\\Helpers\\Service\\Path is forbidden\.$#'
             path: src/Service/HtmlSanitizer.php
+            count: 2
+        -
+            identifier: helpers.hostRead
+            message: '#^Host constant XOOPS_ROOT_PATH read in cacheDir\.$#'
+            path: src/Service/HtmlSanitizer.php
+            count: 1
+        -
+            identifier: helpers.hostRead
+            message: '#^Host constant XOOPS_VAR_PATH read in cacheDir\.$#'
+            path: src/Service/HtmlSanitizer.php
+            count: 2
+        -
+            identifier: helpers.hostRead
+            message: '#^Host constant XOOPS_ENVIRONMENT read in current\.$#'
+            path: src/Utility/Environment.php
             count: 2
 
 rules:

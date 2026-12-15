@@ -29,6 +29,8 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class HostSymbolRule implements Rule
 {
+    private const APPROVED_READS = ['XOOPS_ROOT_PATH', 'XOOPS_VAR_PATH', 'XOOPS_URL', 'XOOPS_ENVIRONMENT'];
+
     public function getNodeType(): string
     {
         return Expr::class;
@@ -50,23 +52,29 @@ final class HostSymbolRule implements Rule
             return [];
         }
 
-        $reads = match ($path) {
-            'src/Support/HostDefaults.php' => ['XOOPS_ROOT_PATH', 'XOOPS_VAR_PATH', 'XOOPS_URL', 'XOOPS_ENVIRONMENT'],
-            // Temporary until #36 moves these reads into HostDefaults.
-            'src/Service/HtmlSanitizer.php' => $scope->getFunction()?->getName() === 'cacheDir' ? ['XOOPS_ROOT_PATH', 'XOOPS_VAR_PATH'] : [],
-            'src/Utility/Environment.php' => $scope->getFunction()?->getName() === 'current' ? ['XOOPS_ENVIRONMENT'] : [],
-            default => [],
-        };
-        if (in_array($symbol, $reads, true)) {
-            $calls = $scope->getFunctionCallStack();
-            $call = end($calls);
-            if ($node instanceof ConstFetch || ($call instanceof FunctionReflection && in_array($call->getName(), ['defined', 'constant'], true))) {
+        if (in_array($symbol, self::APPROVED_READS, true) && $this->isRead($node, $scope)) {
+            if ($path === 'src/Support/HostDefaults.php') {
                 return [];
             }
+
+            $location = $scope->getFunctionName() ?? 'file scope';
+            return [RuleErrorBuilder::message("Host constant {$symbol} read in {$location}.")
+                ->identifier('helpers.hostRead')->build()];
         }
 
         return [RuleErrorBuilder::message("Host symbol {$symbol} is forbidden in the toolkit.")
             ->identifier('helpers.hostSymbol')->build()];
+    }
+
+    private function isRead(Expr $node, Scope $scope): bool
+    {
+        if ($node instanceof ConstFetch) {
+            return true;
+        }
+
+        $calls = $scope->getFunctionCallStack();
+        $call = end($calls);
+        return $call instanceof FunctionReflection && in_array($call->getName(), ['defined', 'constant'], true);
     }
 
     private function isHostClass(string $symbol): bool

@@ -29,10 +29,11 @@ The host layer is listed in [HostLayer](tests/Architecture/HostLayer.php).
 Everything else under `src/` belongs to the toolkit. The architecture check
 uses PHPStan to catch class references, imports, `$GLOBALS`, direct constant
 reads and literal host names such as `defined('XOOPS_URL')`. It cannot
-resolve arbitrary names assembled at runtime. Keep host detection in
-`Support\HostDefaults`, limited to reading `XOOPS_ROOT_PATH`, `XOOPS_VAR_PATH`,
-`XOOPS_URL` and `XOOPS_ENVIRONMENT`. Issue #36 tracks the remaining exceptions
-in `Environment` and `HtmlSanitizer`.
+resolve arbitrary names assembled at runtime. Avoid new host reads in the
+toolkit. [Issue #36](https://github.com/XOOPS/helpers/issues/36) will move
+the existing reads in `Environment` and `HtmlSanitizer` into
+`Support\HostDefaults`. That file may read only `XOOPS_ROOT_PATH`,
+`XOOPS_VAR_PATH`, `XOOPS_URL` and `XOOPS_ENVIRONMENT`.
 
 ## Coding expectations
 
