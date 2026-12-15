@@ -60,6 +60,7 @@ settings and cache invalidation.
 | Resolve a file inside a directory, find a translation or filter a collection | [Standalone PHP](https://github.com/XOOPS/helpers/blob/master/docs/standalone.md) |
 | Inject a PSR-16 cache or PSR-20 clock in PHP, Laravel or Symfony | [Cache and clock examples](https://github.com/XOOPS/helpers/blob/master/docs/standalone.md#cache-and-clock) |
 | Configure a module, change a provider or register Smarty plugins | [XOOPS integration](https://github.com/XOOPS/helpers/blob/master/docs/xoops.md) |
+| Check whether an application can install the 2.0 preview | [Consumer compatibility](https://github.com/XOOPS/helpers/blob/master/docs/compatibility.md) |
 | Adapt existing XOOPS module code | [Developer tutorial](https://github.com/XOOPS/helpers/blob/master/docs/TUTORIAL.md) |
 | Review changes by version | [Changelog](https://github.com/XOOPS/helpers/blob/master/CHANGELOG.md) |
 
