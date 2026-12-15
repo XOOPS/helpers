@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning where practical.
 
+## [1.2.1] — Unreleased
+
+### Fixed
+
+- **`Service\HtmlSanitizer`** uses in-memory definitions by default when `XOOPS_ROOT_PATH`
+  is undefined. It no longer attempts to create `/xoops_data/caches/htmlpurifier` in that case.
+- **`Provider\XoopsCacheAdapter::flush()`** deletes only keys with the adapter's literal
+  prefix on APCu. An empty prefix returns `false` and leaves the cache untouched. Sites
+  sharing APCu need distinct, non-overlapping prefixes. Native XOOPS and file cache
+  clearing are unchanged.
+
+### Deprecated
+
+- **`Provider\DefaultPathLocator`** emits `E_USER_DEPRECATED` once when a path needs
+  an undefined `XOOPS_ROOT_PATH`. The 1.x return values are unchanged. Configure
+  a locator with `Path::use()` before upgrading to 2.0, which will throw in this case.
+
 ## [1.2.0] — 2026-12-12
 
 ### Added

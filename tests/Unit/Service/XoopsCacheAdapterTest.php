@@ -26,12 +26,30 @@ use PHPUnit\Framework\TestCase;
 use Xoops\Helpers\Provider\XoopsCacheAdapter;
 
 /**
- * XoopsCacheAdapter's native branch, taken when the core XoopsCache class is
- * loaded. A defined class cannot be removed again, so the case runs in a child
- * process.
+ * Native cases load XoopsCache in child processes so APCu remains testable.
  */
 final class XoopsCacheAdapterTest extends TestCase
 {
+    public function testApcuFlushOnlyDeletesKeysWithTheLiteralPrefix(): void
+    {
+        if (!function_exists('apcu_enabled') || !apcu_enabled()) {
+            self::markTestSkipped('Requires APCu with apc.enable_cli=1.');
+        }
+        self::assertFalse(class_exists('XoopsCache', false));
+        $cache = new XoopsCacheAdapter('site.1~');
+        self::assertTrue($cache->set('one', 1));
+        self::assertTrue($cache->set('two', 2));
+        self::assertTrue(apcu_store('siteX1~one', 3));
+        self::assertTrue(apcu_store('other-site.1~one', 4));
+
+        self::assertTrue($cache->flush());
+        self::assertFalse(apcu_exists('site.1~one'));
+        self::assertFalse(apcu_exists('site.1~two'));
+        self::assertFalse((new XoopsCacheAdapter(''))->flush());
+        self::assertSame(3, apcu_fetch('siteX1~one'));
+        self::assertSame(4, apcu_fetch('other-site.1~one'));
+    }
+
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testNativeBranchRoutesEveryOperationThroughXoopsCache(): void

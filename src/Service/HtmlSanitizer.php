@@ -138,6 +138,10 @@ final class HtmlSanitizer
      */
     private static function cacheDir(): string
     {
+        if (!\defined('XOOPS_ROOT_PATH')) {
+            return '';
+        }
+
         try {
             $dir = Path::storage('caches/htmlpurifier');
         } catch (\Throwable $e) {

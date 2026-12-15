@@ -149,8 +149,8 @@ class XoopsCacheAdapter implements CacheLookupInterface
     }
 
     /**
-     * Clears the whole backing store, not only this adapter's prefixed keys: the
-     * shared XoopsCache or APCu cache, or the fallback cache directory.
+     * APCu clears only this prefix. Native XOOPS and file backends still
+     * clear the whole backing store or fallback directory.
      */
     public function flush(): bool
     {
@@ -160,7 +160,12 @@ class XoopsCacheAdapter implements CacheLookupInterface
         }
 
         if ($this->apcuAvailable()) {
-            return apcu_clear_cache();
+            if ($this->prefix === '' || !class_exists(\APCUIterator::class, false)) {
+                return false;
+            }
+            $pattern = '~^' . preg_quote($this->prefix, '~') . '~';
+
+            return apcu_delete(new \APCUIterator($pattern, APC_ITER_KEY)) === true;
         }
 
         return $this->fileFlush();

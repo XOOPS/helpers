@@ -85,7 +85,21 @@ class DefaultPathLocator implements PathLocatorInterface
 
     private static function rootPath(): string
     {
-        return defined('XOOPS_ROOT_PATH') ? XOOPS_ROOT_PATH : '';
+        if (defined('XOOPS_ROOT_PATH')) {
+            return XOOPS_ROOT_PATH;
+        }
+
+        static $warned = false;
+        if (!$warned) {
+            $warned = true;
+            trigger_error(
+                'Using DefaultPathLocator without XOOPS_ROOT_PATH is deprecated and will throw in 2.0. '
+                . 'Configure a locator with Path::use().',
+                E_USER_DEPRECATED,
+            );
+        }
+
+        return '';
     }
 
     /**
